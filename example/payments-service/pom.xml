@@ -1,0 +1,5 @@
+<project><parent><groupId>com.acme</groupId><artifactId>acme-parent</artifactId></parent>
+<artifactId>payments-service</artifactId>
+<dependencies>
+<dependency><groupId>com.acme</groupId><artifactId>common-lib</artifactId></dependency>
+</dependencies></project>

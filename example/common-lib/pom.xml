@@ -1,0 +1,2 @@
+<project><parent><groupId>com.acme</groupId><artifactId>acme-parent</artifactId></parent>
+<artifactId>common-lib</artifactId></project>

@@ -1,0 +1,12 @@
+server:
+  port: 8081
+spring:
+  application:
+    name: orders-service
+  datasource:
+    url: jdbc:postgresql://db.internal:5432/orders
+  kafka:
+    bootstrap-servers: kafka.internal:9092
+app:
+  topics:
+    order-created: orders.created
