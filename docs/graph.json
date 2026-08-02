@@ -1,0 +1,4811 @@
+{
+ "schema": "schematic/2",
+ "generated": "2026-08-02 15:24 UTC",
+ "root": "/workspaces/demo",
+ "projects": [
+  {
+   "name": "account-service",
+   "path": "account-service",
+   "kind": "service",
+   "build": "maven",
+   "language": "java",
+   "app_name": "account-service",
+   "port": "8102",
+   "internal_deps": [
+    "common-core",
+    "common-logging",
+    "common-security",
+    "schema-registry"
+   ],
+   "endpoints": [
+    {
+     "http": "POST",
+     "path": "/api/account",
+     "handler": "AccountController.create",
+     "file": "account-service/src/main/java/com/acme/account/api/AccountController.java",
+     "line": 22,
+     "flow": [
+      "AccountService.create",
+      "AccountRepository.save"
+     ]
+    },
+    {
+     "http": "GET",
+     "path": "/api/account/{id}",
+     "handler": "AccountController.get",
+     "file": "account-service/src/main/java/com/acme/account/api/AccountController.java",
+     "line": 27,
+     "flow": [
+      "AccountService.find",
+      "AccountRepository.load"
+     ]
+    }
+   ],
+   "consumes": [],
+   "produces": [],
+   "clients": [],
+   "entities": [
+    {
+     "class": "Account",
+     "table": "accounts",
+     "file": "account-service/src/main/java/com/acme/account/domain/Account.java"
+    }
+   ],
+   "scheduled": [],
+   "scripts": {},
+   "classes": [
+    {
+     "name": "AccountApplication",
+     "kind": "class",
+     "package": "com.acme.account",
+     "role": "model",
+     "file": "account-service/src/main/java/com/acme/account/AccountApplication.java",
+     "line": 7,
+     "annotations": [
+      "@SpringBootApplication"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "main",
+       "returns": "void",
+       "params": "String[] args",
+       "line": 9
+      }
+     ],
+     "depends_on": []
+    },
+    {
+     "name": "AccountController",
+     "kind": "class",
+     "package": "com.acme.account.api",
+     "role": "controller",
+     "file": "account-service/src/main/java/com/acme/account/api/AccountController.java",
+     "line": 13,
+     "annotations": [
+      "@RestController",
+      "@RequestMapping"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "AccountService",
+       "name": "accountService"
+      }
+     ],
+     "methods": [
+      {
+       "name": "create",
+       "returns": "String",
+       "params": "@RequestBody String req",
+       "line": 22
+      },
+      {
+       "name": "get",
+       "returns": "String",
+       "params": "@PathVariable String id",
+       "line": 27
+      }
+     ],
+     "depends_on": [
+      "AccountService"
+     ]
+    },
+    {
+     "name": "AccountService",
+     "kind": "class",
+     "package": "com.acme.account.service",
+     "role": "service",
+     "file": "account-service/src/main/java/com/acme/account/service/AccountService.java",
+     "line": 7,
+     "annotations": [
+      "@Service"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "AccountRepository",
+       "name": "accountRepository"
+      }
+     ],
+     "methods": [
+      {
+       "name": "create",
+       "returns": "String",
+       "params": "String req",
+       "line": 15
+      },
+      {
+       "name": "find",
+       "returns": "String",
+       "params": "String id",
+       "line": 20
+      }
+     ],
+     "depends_on": [
+      "AccountRepository"
+     ]
+    },
+    {
+     "name": "Account",
+     "kind": "class",
+     "package": "com.acme.account.domain",
+     "role": "entity",
+     "file": "account-service/src/main/java/com/acme/account/domain/Account.java",
+     "line": 9,
+     "annotations": [
+      "@Entity",
+      "@Table"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "String",
+       "name": "id"
+      },
+      {
+       "type": "String",
+       "name": "status"
+      },
+      {
+       "type": "String",
+       "name": "createdBy"
+      },
+      {
+       "type": "String",
+       "name": "updatedAt"
+      }
+     ],
+     "methods": [],
+     "depends_on": []
+    },
+    {
+     "name": "AccountRepository",
+     "kind": "class",
+     "package": "com.acme.account.repo",
+     "role": "repository",
+     "file": "account-service/src/main/java/com/acme/account/repo/AccountRepository.java",
+     "line": 6,
+     "annotations": [
+      "@Repository"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "save",
+       "returns": "String",
+       "params": "String value",
+       "line": 8
+      },
+      {
+       "name": "load",
+       "returns": "String",
+       "params": "String id",
+       "line": 12
+      }
+     ],
+     "depends_on": []
+    }
+   ]
+  },
+  {
+   "name": "alerts-service",
+   "path": "alerts-service",
+   "kind": "service",
+   "build": "maven",
+   "language": "java",
+   "app_name": "alerts-service",
+   "port": "8105",
+   "internal_deps": [
+    "common-core",
+    "common-logging",
+    "common-security",
+    "common-web"
+   ],
+   "endpoints": [
+    {
+     "http": "POST",
+     "path": "/api/alerts",
+     "handler": "AlertsController.create",
+     "file": "alerts-service/src/main/java/com/acme/alerts/api/AlertsController.java",
+     "line": 22,
+     "flow": [
+      "AlertsService.create",
+      "AlertsRepository.save",
+      "AlertsEvents.emit",
+      "publish \u00abalert.raised\u00bb"
+     ]
+    },
+    {
+     "http": "GET",
+     "path": "/api/alerts/{id}",
+     "handler": "AlertsController.get",
+     "file": "alerts-service/src/main/java/com/acme/alerts/api/AlertsController.java",
+     "line": 27,
+     "flow": [
+      "AlertsService.find",
+      "AlertsRepository.load"
+     ]
+    }
+   ],
+   "consumes": [
+    {
+     "topic": "screening.hit",
+     "handler": "ScreeningHitListener.on",
+     "file": "alerts-service/src/main/java/com/acme/alerts/listener/ScreeningHitListener.java",
+     "flow": [
+      "AlertsService.create",
+      "AlertsRepository.save",
+      "AlertsEvents.emit",
+      "publish \u00abalert.raised\u00bb"
+     ]
+    }
+   ],
+   "produces": [
+    {
+     "topic": "alert.raised",
+     "file": "alerts-service/src/main/java/com/acme/alerts/messaging/AlertsEvents.java"
+    }
+   ],
+   "clients": [],
+   "entities": [
+    {
+     "class": "Alerts",
+     "table": "alertss",
+     "file": "alerts-service/src/main/java/com/acme/alerts/domain/Alerts.java"
+    }
+   ],
+   "scheduled": [],
+   "scripts": {},
+   "classes": [
+    {
+     "name": "AlertsApplication",
+     "kind": "class",
+     "package": "com.acme.alerts",
+     "role": "model",
+     "file": "alerts-service/src/main/java/com/acme/alerts/AlertsApplication.java",
+     "line": 7,
+     "annotations": [
+      "@SpringBootApplication"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "main",
+       "returns": "void",
+       "params": "String[] args",
+       "line": 9
+      }
+     ],
+     "depends_on": []
+    },
+    {
+     "name": "ScreeningHitListener",
+     "kind": "class",
+     "package": "com.acme.alerts.listener",
+     "role": "component",
+     "file": "alerts-service/src/main/java/com/acme/alerts/listener/ScreeningHitListener.java",
+     "line": 8,
+     "annotations": [
+      "@Component"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "AlertsService",
+       "name": "alertsService"
+      }
+     ],
+     "methods": [
+      {
+       "name": "on",
+       "returns": "void",
+       "params": "String msg",
+       "line": 17
+      }
+     ],
+     "depends_on": [
+      "AlertsService"
+     ]
+    },
+    {
+     "name": "AlertsController",
+     "kind": "class",
+     "package": "com.acme.alerts.api",
+     "role": "controller",
+     "file": "alerts-service/src/main/java/com/acme/alerts/api/AlertsController.java",
+     "line": 13,
+     "annotations": [
+      "@RestController",
+      "@RequestMapping"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "AlertsService",
+       "name": "alertsService"
+      }
+     ],
+     "methods": [
+      {
+       "name": "create",
+       "returns": "String",
+       "params": "@RequestBody String req",
+       "line": 22
+      },
+      {
+       "name": "get",
+       "returns": "String",
+       "params": "@PathVariable String id",
+       "line": 27
+      }
+     ],
+     "depends_on": [
+      "AlertsService"
+     ]
+    },
+    {
+     "name": "AlertsService",
+     "kind": "class",
+     "package": "com.acme.alerts.service",
+     "role": "service",
+     "file": "alerts-service/src/main/java/com/acme/alerts/service/AlertsService.java",
+     "line": 8,
+     "annotations": [
+      "@Service"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "AlertsRepository",
+       "name": "alertsRepository"
+      },
+      {
+       "type": "AlertsEvents",
+       "name": "alertsEvents"
+      }
+     ],
+     "methods": [
+      {
+       "name": "create",
+       "returns": "String",
+       "params": "String req",
+       "line": 18
+      },
+      {
+       "name": "find",
+       "returns": "String",
+       "params": "String id",
+       "line": 24
+      }
+     ],
+     "depends_on": [
+      "AlertsEvents",
+      "AlertsRepository"
+     ]
+    },
+    {
+     "name": "Alerts",
+     "kind": "class",
+     "package": "com.acme.alerts.domain",
+     "role": "entity",
+     "file": "alerts-service/src/main/java/com/acme/alerts/domain/Alerts.java",
+     "line": 9,
+     "annotations": [
+      "@Entity",
+      "@Table"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "String",
+       "name": "id"
+      },
+      {
+       "type": "String",
+       "name": "status"
+      },
+      {
+       "type": "String",
+       "name": "createdBy"
+      },
+      {
+       "type": "String",
+       "name": "updatedAt"
+      }
+     ],
+     "methods": [],
+     "depends_on": []
+    },
+    {
+     "name": "AlertsEvents",
+     "kind": "class",
+     "package": "com.acme.alerts.messaging",
+     "role": "component",
+     "file": "alerts-service/src/main/java/com/acme/alerts/messaging/AlertsEvents.java",
+     "line": 7,
+     "annotations": [
+      "@Component"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "KafkaTemplate<String, String>",
+       "name": "kafkaTemplate"
+      }
+     ],
+     "methods": [
+      {
+       "name": "emit",
+       "returns": "void",
+       "params": "String p",
+       "line": 15
+      }
+     ],
+     "depends_on": []
+    },
+    {
+     "name": "AlertsRepository",
+     "kind": "class",
+     "package": "com.acme.alerts.repo",
+     "role": "repository",
+     "file": "alerts-service/src/main/java/com/acme/alerts/repo/AlertsRepository.java",
+     "line": 6,
+     "annotations": [
+      "@Repository"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "save",
+       "returns": "String",
+       "params": "String value",
+       "line": 8
+      },
+      {
+       "name": "load",
+       "returns": "String",
+       "params": "String id",
+       "line": 12
+      }
+     ],
+     "depends_on": []
+    }
+   ]
+  },
+  {
+   "name": "audit-kit",
+   "path": "audit-kit",
+   "kind": "lib",
+   "build": "maven",
+   "language": "java",
+   "app_name": "",
+   "port": "",
+   "internal_deps": [],
+   "endpoints": [],
+   "consumes": [],
+   "produces": [],
+   "clients": [],
+   "entities": [],
+   "scheduled": [],
+   "scripts": {},
+   "classes": [
+    {
+     "name": "Util",
+     "kind": "class",
+     "package": "com.acme.auditkit",
+     "role": "model",
+     "file": "audit-kit/src/main/java/com/acme/auditkit/Util.java",
+     "line": 3,
+     "annotations": [],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "tag",
+       "returns": "String",
+       "params": "String value",
+       "line": 8
+      }
+     ],
+     "depends_on": []
+    }
+   ]
+  },
+  {
+   "name": "audit-service",
+   "path": "audit-service",
+   "kind": "service",
+   "build": "maven",
+   "language": "java",
+   "app_name": "audit-service",
+   "port": "8110",
+   "internal_deps": [
+    "common-core",
+    "common-logging",
+    "report-kit"
+   ],
+   "endpoints": [
+    {
+     "http": "POST",
+     "path": "/api/audit",
+     "handler": "AuditController.create",
+     "file": "audit-service/src/main/java/com/acme/audit/api/AuditController.java",
+     "line": 22,
+     "flow": [
+      "AuditService.create",
+      "AuditRepository.save"
+     ]
+    },
+    {
+     "http": "GET",
+     "path": "/api/audit/{id}",
+     "handler": "AuditController.get",
+     "file": "audit-service/src/main/java/com/acme/audit/api/AuditController.java",
+     "line": 27,
+     "flow": [
+      "AuditService.find",
+      "AuditRepository.load"
+     ]
+    }
+   ],
+   "consumes": [
+    {
+     "topic": "case.closed",
+     "handler": "CaseClosedListener.on",
+     "file": "audit-service/src/main/java/com/acme/audit/listener/CaseClosedListener.java",
+     "flow": [
+      "AuditService.create",
+      "AuditRepository.save"
+     ]
+    },
+    {
+     "topic": "screening.hit",
+     "handler": "ScreeningHitListener.on",
+     "file": "audit-service/src/main/java/com/acme/audit/listener/ScreeningHitListener.java",
+     "flow": [
+      "AuditService.create",
+      "AuditRepository.save"
+     ]
+    }
+   ],
+   "produces": [],
+   "clients": [],
+   "entities": [
+    {
+     "class": "Audit",
+     "table": "audits",
+     "file": "audit-service/src/main/java/com/acme/audit/domain/Audit.java"
+    }
+   ],
+   "scheduled": [],
+   "scripts": {},
+   "classes": [
+    {
+     "name": "AuditApplication",
+     "kind": "class",
+     "package": "com.acme.audit",
+     "role": "model",
+     "file": "audit-service/src/main/java/com/acme/audit/AuditApplication.java",
+     "line": 7,
+     "annotations": [
+      "@SpringBootApplication"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "main",
+       "returns": "void",
+       "params": "String[] args",
+       "line": 9
+      }
+     ],
+     "depends_on": []
+    },
+    {
+     "name": "CaseClosedListener",
+     "kind": "class",
+     "package": "com.acme.audit.listener",
+     "role": "component",
+     "file": "audit-service/src/main/java/com/acme/audit/listener/CaseClosedListener.java",
+     "line": 8,
+     "annotations": [
+      "@Component"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "AuditService",
+       "name": "auditService"
+      }
+     ],
+     "methods": [
+      {
+       "name": "on",
+       "returns": "void",
+       "params": "String msg",
+       "line": 17
+      }
+     ],
+     "depends_on": [
+      "AuditService"
+     ]
+    },
+    {
+     "name": "ScreeningHitListener",
+     "kind": "class",
+     "package": "com.acme.audit.listener",
+     "role": "component",
+     "file": "audit-service/src/main/java/com/acme/audit/listener/ScreeningHitListener.java",
+     "line": 8,
+     "annotations": [
+      "@Component"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "AuditService",
+       "name": "auditService"
+      }
+     ],
+     "methods": [
+      {
+       "name": "on",
+       "returns": "void",
+       "params": "String msg",
+       "line": 17
+      }
+     ],
+     "depends_on": [
+      "AuditService"
+     ]
+    },
+    {
+     "name": "AuditController",
+     "kind": "class",
+     "package": "com.acme.audit.api",
+     "role": "controller",
+     "file": "audit-service/src/main/java/com/acme/audit/api/AuditController.java",
+     "line": 13,
+     "annotations": [
+      "@RestController",
+      "@RequestMapping"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "AuditService",
+       "name": "auditService"
+      }
+     ],
+     "methods": [
+      {
+       "name": "create",
+       "returns": "String",
+       "params": "@RequestBody String req",
+       "line": 22
+      },
+      {
+       "name": "get",
+       "returns": "String",
+       "params": "@PathVariable String id",
+       "line": 27
+      }
+     ],
+     "depends_on": [
+      "AuditService"
+     ]
+    },
+    {
+     "name": "AuditService",
+     "kind": "class",
+     "package": "com.acme.audit.service",
+     "role": "service",
+     "file": "audit-service/src/main/java/com/acme/audit/service/AuditService.java",
+     "line": 7,
+     "annotations": [
+      "@Service"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "AuditRepository",
+       "name": "auditRepository"
+      }
+     ],
+     "methods": [
+      {
+       "name": "create",
+       "returns": "String",
+       "params": "String req",
+       "line": 15
+      },
+      {
+       "name": "find",
+       "returns": "String",
+       "params": "String id",
+       "line": 20
+      }
+     ],
+     "depends_on": [
+      "AuditRepository"
+     ]
+    },
+    {
+     "name": "Audit",
+     "kind": "class",
+     "package": "com.acme.audit.domain",
+     "role": "entity",
+     "file": "audit-service/src/main/java/com/acme/audit/domain/Audit.java",
+     "line": 9,
+     "annotations": [
+      "@Entity",
+      "@Table"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "String",
+       "name": "id"
+      },
+      {
+       "type": "String",
+       "name": "status"
+      },
+      {
+       "type": "String",
+       "name": "createdBy"
+      },
+      {
+       "type": "String",
+       "name": "updatedAt"
+      }
+     ],
+     "methods": [],
+     "depends_on": []
+    },
+    {
+     "name": "AuditRepository",
+     "kind": "class",
+     "package": "com.acme.audit.repo",
+     "role": "repository",
+     "file": "audit-service/src/main/java/com/acme/audit/repo/AuditRepository.java",
+     "line": 6,
+     "annotations": [
+      "@Repository"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "save",
+       "returns": "String",
+       "params": "String value",
+       "line": 8
+      },
+      {
+       "name": "load",
+       "returns": "String",
+       "params": "String id",
+       "line": 12
+      }
+     ],
+     "depends_on": []
+    }
+   ]
+  },
+  {
+   "name": "case-service",
+   "path": "case-service",
+   "kind": "service",
+   "build": "maven",
+   "language": "java",
+   "app_name": "case-service",
+   "port": "8106",
+   "internal_deps": [
+    "common-core",
+    "common-logging",
+    "common-security"
+   ],
+   "endpoints": [
+    {
+     "http": "POST",
+     "path": "/api/case",
+     "handler": "CaseController.create",
+     "file": "case-service/src/main/java/com/acme/case/api/CaseController.java",
+     "line": 22,
+     "flow": [
+      "CaseService.create",
+      "CaseRepository.save",
+      "AlertsClient.call",
+      "CaseEvents.emit",
+      "publish \u00abcase.closed\u00bb"
+     ]
+    },
+    {
+     "http": "GET",
+     "path": "/api/case/{id}",
+     "handler": "CaseController.get",
+     "file": "case-service/src/main/java/com/acme/case/api/CaseController.java",
+     "line": 27,
+     "flow": [
+      "CaseService.find",
+      "CaseRepository.load"
+     ]
+    }
+   ],
+   "consumes": [
+    {
+     "topic": "alert.raised",
+     "handler": "AlertRaisedListener.on",
+     "file": "case-service/src/main/java/com/acme/case/listener/AlertRaisedListener.java",
+     "flow": [
+      "CaseService.create",
+      "CaseRepository.save",
+      "AlertsClient.call",
+      "CaseEvents.emit",
+      "publish \u00abcase.closed\u00bb"
+     ]
+    }
+   ],
+   "produces": [
+    {
+     "topic": "case.closed",
+     "file": "case-service/src/main/java/com/acme/case/messaging/CaseEvents.java"
+    }
+   ],
+   "clients": [
+    {
+     "class": "AlertsClient",
+     "name": "alerts-service",
+     "url": "",
+     "file": "case-service/src/main/java/com/acme/case/client/AlertsClient.java",
+     "methods": [
+      {
+       "name": "call",
+       "http": "POST",
+       "path": "/api/alerts"
+      }
+     ]
+    }
+   ],
+   "entities": [
+    {
+     "class": "Case",
+     "table": "cases",
+     "file": "case-service/src/main/java/com/acme/case/domain/Case.java"
+    }
+   ],
+   "scheduled": [],
+   "scripts": {},
+   "classes": [
+    {
+     "name": "CaseApplication",
+     "kind": "class",
+     "package": "com.acme.case",
+     "role": "model",
+     "file": "case-service/src/main/java/com/acme/case/CaseApplication.java",
+     "line": 7,
+     "annotations": [
+      "@SpringBootApplication"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "main",
+       "returns": "void",
+       "params": "String[] args",
+       "line": 9
+      }
+     ],
+     "depends_on": []
+    },
+    {
+     "name": "AlertRaisedListener",
+     "kind": "class",
+     "package": "com.acme.case.listener",
+     "role": "component",
+     "file": "case-service/src/main/java/com/acme/case/listener/AlertRaisedListener.java",
+     "line": 8,
+     "annotations": [
+      "@Component"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "CaseService",
+       "name": "caseService"
+      }
+     ],
+     "methods": [
+      {
+       "name": "on",
+       "returns": "void",
+       "params": "String msg",
+       "line": 17
+      }
+     ],
+     "depends_on": [
+      "CaseService"
+     ]
+    },
+    {
+     "name": "CaseController",
+     "kind": "class",
+     "package": "com.acme.case.api",
+     "role": "controller",
+     "file": "case-service/src/main/java/com/acme/case/api/CaseController.java",
+     "line": 13,
+     "annotations": [
+      "@RestController",
+      "@RequestMapping"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "CaseService",
+       "name": "caseService"
+      }
+     ],
+     "methods": [
+      {
+       "name": "create",
+       "returns": "String",
+       "params": "@RequestBody String req",
+       "line": 22
+      },
+      {
+       "name": "get",
+       "returns": "String",
+       "params": "@PathVariable String id",
+       "line": 27
+      }
+     ],
+     "depends_on": [
+      "CaseService"
+     ]
+    },
+    {
+     "name": "CaseService",
+     "kind": "class",
+     "package": "com.acme.case.service",
+     "role": "service",
+     "file": "case-service/src/main/java/com/acme/case/service/CaseService.java",
+     "line": 9,
+     "annotations": [
+      "@Service"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "CaseRepository",
+       "name": "caseRepository"
+      },
+      {
+       "type": "AlertsClient",
+       "name": "alertsClient"
+      },
+      {
+       "type": "CaseEvents",
+       "name": "caseEvents"
+      }
+     ],
+     "methods": [
+      {
+       "name": "create",
+       "returns": "String",
+       "params": "String req",
+       "line": 21
+      },
+      {
+       "name": "find",
+       "returns": "String",
+       "params": "String id",
+       "line": 28
+      }
+     ],
+     "depends_on": [
+      "AlertsClient",
+      "CaseEvents",
+      "CaseRepository"
+     ]
+    },
+    {
+     "name": "Case",
+     "kind": "class",
+     "package": "com.acme.case.domain",
+     "role": "entity",
+     "file": "case-service/src/main/java/com/acme/case/domain/Case.java",
+     "line": 9,
+     "annotations": [
+      "@Entity",
+      "@Table"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "String",
+       "name": "id"
+      },
+      {
+       "type": "String",
+       "name": "status"
+      },
+      {
+       "type": "String",
+       "name": "createdBy"
+      },
+      {
+       "type": "String",
+       "name": "updatedAt"
+      }
+     ],
+     "methods": [],
+     "depends_on": []
+    },
+    {
+     "name": "CaseEvents",
+     "kind": "class",
+     "package": "com.acme.case.messaging",
+     "role": "component",
+     "file": "case-service/src/main/java/com/acme/case/messaging/CaseEvents.java",
+     "line": 7,
+     "annotations": [
+      "@Component"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "KafkaTemplate<String, String>",
+       "name": "kafkaTemplate"
+      }
+     ],
+     "methods": [
+      {
+       "name": "emit",
+       "returns": "void",
+       "params": "String p",
+       "line": 15
+      }
+     ],
+     "depends_on": []
+    },
+    {
+     "name": "AlertsClient",
+     "kind": "interface",
+     "package": "com.acme.case.client",
+     "role": "client",
+     "file": "case-service/src/main/java/com/acme/case/client/AlertsClient.java",
+     "line": 8,
+     "annotations": [
+      "@FeignClient"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "call",
+       "returns": "void",
+       "params": "@RequestBody String body",
+       "line": 11
+      }
+     ],
+     "depends_on": []
+    },
+    {
+     "name": "CaseRepository",
+     "kind": "class",
+     "package": "com.acme.case.repo",
+     "role": "repository",
+     "file": "case-service/src/main/java/com/acme/case/repo/CaseRepository.java",
+     "line": 6,
+     "annotations": [
+      "@Repository"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "save",
+       "returns": "String",
+       "params": "String value",
+       "line": 8
+      },
+      {
+       "name": "load",
+       "returns": "String",
+       "params": "String id",
+       "line": 12
+      }
+     ],
+     "depends_on": []
+    }
+   ]
+  },
+  {
+   "name": "common-core",
+   "path": "common-core",
+   "kind": "lib",
+   "build": "maven",
+   "language": "java",
+   "app_name": "",
+   "port": "",
+   "internal_deps": [],
+   "endpoints": [],
+   "consumes": [],
+   "produces": [],
+   "clients": [],
+   "entities": [],
+   "scheduled": [],
+   "scripts": {},
+   "classes": [
+    {
+     "name": "Util",
+     "kind": "class",
+     "package": "com.acme.commoncore",
+     "role": "model",
+     "file": "common-core/src/main/java/com/acme/commoncore/Util.java",
+     "line": 3,
+     "annotations": [],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "tag",
+       "returns": "String",
+       "params": "String value",
+       "line": 8
+      }
+     ],
+     "depends_on": []
+    }
+   ]
+  },
+  {
+   "name": "common-logging",
+   "path": "common-logging",
+   "kind": "lib",
+   "build": "maven",
+   "language": "java",
+   "app_name": "",
+   "port": "",
+   "internal_deps": [],
+   "endpoints": [],
+   "consumes": [],
+   "produces": [],
+   "clients": [],
+   "entities": [],
+   "scheduled": [],
+   "scripts": {},
+   "classes": [
+    {
+     "name": "Util",
+     "kind": "class",
+     "package": "com.acme.commonlogging",
+     "role": "model",
+     "file": "common-logging/src/main/java/com/acme/commonlogging/Util.java",
+     "line": 3,
+     "annotations": [],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "tag",
+       "returns": "String",
+       "params": "String value",
+       "line": 8
+      }
+     ],
+     "depends_on": []
+    }
+   ]
+  },
+  {
+   "name": "common-security",
+   "path": "common-security",
+   "kind": "lib",
+   "build": "maven",
+   "language": "java",
+   "app_name": "",
+   "port": "",
+   "internal_deps": [],
+   "endpoints": [],
+   "consumes": [],
+   "produces": [],
+   "clients": [],
+   "entities": [],
+   "scheduled": [],
+   "scripts": {},
+   "classes": [
+    {
+     "name": "Util",
+     "kind": "class",
+     "package": "com.acme.commonsecurity",
+     "role": "model",
+     "file": "common-security/src/main/java/com/acme/commonsecurity/Util.java",
+     "line": 3,
+     "annotations": [],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "tag",
+       "returns": "String",
+       "params": "String value",
+       "line": 8
+      }
+     ],
+     "depends_on": []
+    }
+   ]
+  },
+  {
+   "name": "common-web",
+   "path": "common-web",
+   "kind": "lib",
+   "build": "maven",
+   "language": "java",
+   "app_name": "",
+   "port": "",
+   "internal_deps": [],
+   "endpoints": [],
+   "consumes": [],
+   "produces": [],
+   "clients": [],
+   "entities": [],
+   "scheduled": [],
+   "scripts": {},
+   "classes": [
+    {
+     "name": "Util",
+     "kind": "class",
+     "package": "com.acme.commonweb",
+     "role": "model",
+     "file": "common-web/src/main/java/com/acme/commonweb/Util.java",
+     "line": 3,
+     "annotations": [],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "tag",
+       "returns": "String",
+       "params": "String value",
+       "line": 8
+      }
+     ],
+     "depends_on": []
+    }
+   ]
+  },
+  {
+   "name": "customer-service",
+   "path": "customer-service",
+   "kind": "service",
+   "build": "maven",
+   "language": "java",
+   "app_name": "customer-service",
+   "port": "8101",
+   "internal_deps": [
+    "common-core",
+    "common-logging",
+    "common-security",
+    "common-web",
+    "schema-registry"
+   ],
+   "endpoints": [
+    {
+     "http": "POST",
+     "path": "/api/customer",
+     "handler": "CustomerController.create",
+     "file": "customer-service/src/main/java/com/acme/customer/api/CustomerController.java",
+     "line": 22,
+     "flow": [
+      "CustomerService.create",
+      "CustomerRepository.save",
+      "AccountClient.call"
+     ]
+    },
+    {
+     "http": "GET",
+     "path": "/api/customer/{id}",
+     "handler": "CustomerController.get",
+     "file": "customer-service/src/main/java/com/acme/customer/api/CustomerController.java",
+     "line": 27,
+     "flow": [
+      "CustomerService.find",
+      "CustomerRepository.load"
+     ]
+    }
+   ],
+   "consumes": [],
+   "produces": [],
+   "clients": [
+    {
+     "class": "AccountClient",
+     "name": "account-service",
+     "url": "",
+     "file": "customer-service/src/main/java/com/acme/customer/client/AccountClient.java",
+     "methods": [
+      {
+       "name": "call",
+       "http": "POST",
+       "path": "/api/account"
+      }
+     ]
+    }
+   ],
+   "entities": [
+    {
+     "class": "Customer",
+     "table": "customers",
+     "file": "customer-service/src/main/java/com/acme/customer/domain/Customer.java"
+    }
+   ],
+   "scheduled": [],
+   "scripts": {},
+   "classes": [
+    {
+     "name": "CustomerApplication",
+     "kind": "class",
+     "package": "com.acme.customer",
+     "role": "model",
+     "file": "customer-service/src/main/java/com/acme/customer/CustomerApplication.java",
+     "line": 7,
+     "annotations": [
+      "@SpringBootApplication"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "main",
+       "returns": "void",
+       "params": "String[] args",
+       "line": 9
+      }
+     ],
+     "depends_on": []
+    },
+    {
+     "name": "CustomerController",
+     "kind": "class",
+     "package": "com.acme.customer.api",
+     "role": "controller",
+     "file": "customer-service/src/main/java/com/acme/customer/api/CustomerController.java",
+     "line": 13,
+     "annotations": [
+      "@RestController",
+      "@RequestMapping"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "CustomerService",
+       "name": "customerService"
+      }
+     ],
+     "methods": [
+      {
+       "name": "create",
+       "returns": "String",
+       "params": "@RequestBody String req",
+       "line": 22
+      },
+      {
+       "name": "get",
+       "returns": "String",
+       "params": "@PathVariable String id",
+       "line": 27
+      }
+     ],
+     "depends_on": [
+      "CustomerService"
+     ]
+    },
+    {
+     "name": "CustomerService",
+     "kind": "class",
+     "package": "com.acme.customer.service",
+     "role": "service",
+     "file": "customer-service/src/main/java/com/acme/customer/service/CustomerService.java",
+     "line": 8,
+     "annotations": [
+      "@Service"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "CustomerRepository",
+       "name": "customerRepository"
+      },
+      {
+       "type": "AccountClient",
+       "name": "accountClient"
+      }
+     ],
+     "methods": [
+      {
+       "name": "create",
+       "returns": "String",
+       "params": "String req",
+       "line": 18
+      },
+      {
+       "name": "find",
+       "returns": "String",
+       "params": "String id",
+       "line": 24
+      }
+     ],
+     "depends_on": [
+      "AccountClient",
+      "CustomerRepository"
+     ]
+    },
+    {
+     "name": "Customer",
+     "kind": "class",
+     "package": "com.acme.customer.domain",
+     "role": "entity",
+     "file": "customer-service/src/main/java/com/acme/customer/domain/Customer.java",
+     "line": 9,
+     "annotations": [
+      "@Entity",
+      "@Table"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "String",
+       "name": "id"
+      },
+      {
+       "type": "String",
+       "name": "status"
+      },
+      {
+       "type": "String",
+       "name": "createdBy"
+      },
+      {
+       "type": "String",
+       "name": "updatedAt"
+      }
+     ],
+     "methods": [],
+     "depends_on": []
+    },
+    {
+     "name": "AccountClient",
+     "kind": "interface",
+     "package": "com.acme.customer.client",
+     "role": "client",
+     "file": "customer-service/src/main/java/com/acme/customer/client/AccountClient.java",
+     "line": 8,
+     "annotations": [
+      "@FeignClient"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "call",
+       "returns": "void",
+       "params": "@RequestBody String body",
+       "line": 11
+      }
+     ],
+     "depends_on": []
+    },
+    {
+     "name": "CustomerRepository",
+     "kind": "class",
+     "package": "com.acme.customer.repo",
+     "role": "repository",
+     "file": "customer-service/src/main/java/com/acme/customer/repo/CustomerRepository.java",
+     "line": 6,
+     "annotations": [
+      "@Repository"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "save",
+       "returns": "String",
+       "params": "String value",
+       "line": 8
+      },
+      {
+       "name": "load",
+       "returns": "String",
+       "params": "String id",
+       "line": 12
+      }
+     ],
+     "depends_on": []
+    }
+   ]
+  },
+  {
+   "name": "gateway-service",
+   "path": "gateway-service",
+   "kind": "service",
+   "build": "maven",
+   "language": "java",
+   "app_name": "gateway-service",
+   "port": "8100",
+   "internal_deps": [
+    "common-core",
+    "common-logging",
+    "common-security",
+    "common-web"
+   ],
+   "endpoints": [
+    {
+     "http": "POST",
+     "path": "/api/gateway",
+     "handler": "GatewayController.create",
+     "file": "gateway-service/src/main/java/com/acme/gateway/api/GatewayController.java",
+     "line": 22,
+     "flow": [
+      "GatewayService.create",
+      "GatewayRepository.save",
+      "CustomerClient.call",
+      "AccountClient.call"
+     ]
+    },
+    {
+     "http": "GET",
+     "path": "/api/gateway/{id}",
+     "handler": "GatewayController.get",
+     "file": "gateway-service/src/main/java/com/acme/gateway/api/GatewayController.java",
+     "line": 27,
+     "flow": [
+      "GatewayService.find",
+      "GatewayRepository.load"
+     ]
+    }
+   ],
+   "consumes": [],
+   "produces": [],
+   "clients": [
+    {
+     "class": "AccountClient",
+     "name": "account-service",
+     "url": "",
+     "file": "gateway-service/src/main/java/com/acme/gateway/client/AccountClient.java",
+     "methods": [
+      {
+       "name": "call",
+       "http": "POST",
+       "path": "/api/account"
+      }
+     ]
+    },
+    {
+     "class": "CustomerClient",
+     "name": "customer-service",
+     "url": "",
+     "file": "gateway-service/src/main/java/com/acme/gateway/client/CustomerClient.java",
+     "methods": [
+      {
+       "name": "call",
+       "http": "POST",
+       "path": "/api/customer"
+      }
+     ]
+    }
+   ],
+   "entities": [
+    {
+     "class": "Gateway",
+     "table": "gateways",
+     "file": "gateway-service/src/main/java/com/acme/gateway/domain/Gateway.java"
+    }
+   ],
+   "scheduled": [],
+   "scripts": {},
+   "classes": [
+    {
+     "name": "GatewayApplication",
+     "kind": "class",
+     "package": "com.acme.gateway",
+     "role": "model",
+     "file": "gateway-service/src/main/java/com/acme/gateway/GatewayApplication.java",
+     "line": 7,
+     "annotations": [
+      "@SpringBootApplication"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "main",
+       "returns": "void",
+       "params": "String[] args",
+       "line": 9
+      }
+     ],
+     "depends_on": []
+    },
+    {
+     "name": "GatewayController",
+     "kind": "class",
+     "package": "com.acme.gateway.api",
+     "role": "controller",
+     "file": "gateway-service/src/main/java/com/acme/gateway/api/GatewayController.java",
+     "line": 13,
+     "annotations": [
+      "@RestController",
+      "@RequestMapping"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "GatewayService",
+       "name": "gatewayService"
+      }
+     ],
+     "methods": [
+      {
+       "name": "create",
+       "returns": "String",
+       "params": "@RequestBody String req",
+       "line": 22
+      },
+      {
+       "name": "get",
+       "returns": "String",
+       "params": "@PathVariable String id",
+       "line": 27
+      }
+     ],
+     "depends_on": [
+      "GatewayService"
+     ]
+    },
+    {
+     "name": "GatewayService",
+     "kind": "class",
+     "package": "com.acme.gateway.service",
+     "role": "service",
+     "file": "gateway-service/src/main/java/com/acme/gateway/service/GatewayService.java",
+     "line": 9,
+     "annotations": [
+      "@Service"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "GatewayRepository",
+       "name": "gatewayRepository"
+      },
+      {
+       "type": "CustomerClient",
+       "name": "customerClient"
+      },
+      {
+       "type": "AccountClient",
+       "name": "accountClient"
+      }
+     ],
+     "methods": [
+      {
+       "name": "create",
+       "returns": "String",
+       "params": "String req",
+       "line": 21
+      },
+      {
+       "name": "find",
+       "returns": "String",
+       "params": "String id",
+       "line": 28
+      }
+     ],
+     "depends_on": [
+      "AccountClient",
+      "CustomerClient",
+      "GatewayRepository"
+     ]
+    },
+    {
+     "name": "Gateway",
+     "kind": "class",
+     "package": "com.acme.gateway.domain",
+     "role": "entity",
+     "file": "gateway-service/src/main/java/com/acme/gateway/domain/Gateway.java",
+     "line": 9,
+     "annotations": [
+      "@Entity",
+      "@Table"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "String",
+       "name": "id"
+      },
+      {
+       "type": "String",
+       "name": "status"
+      },
+      {
+       "type": "String",
+       "name": "createdBy"
+      },
+      {
+       "type": "String",
+       "name": "updatedAt"
+      }
+     ],
+     "methods": [],
+     "depends_on": []
+    },
+    {
+     "name": "AccountClient",
+     "kind": "interface",
+     "package": "com.acme.gateway.client",
+     "role": "client",
+     "file": "gateway-service/src/main/java/com/acme/gateway/client/AccountClient.java",
+     "line": 8,
+     "annotations": [
+      "@FeignClient"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "call",
+       "returns": "void",
+       "params": "@RequestBody String body",
+       "line": 11
+      }
+     ],
+     "depends_on": []
+    },
+    {
+     "name": "CustomerClient",
+     "kind": "interface",
+     "package": "com.acme.gateway.client",
+     "role": "client",
+     "file": "gateway-service/src/main/java/com/acme/gateway/client/CustomerClient.java",
+     "line": 8,
+     "annotations": [
+      "@FeignClient"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "call",
+       "returns": "void",
+       "params": "@RequestBody String body",
+       "line": 11
+      }
+     ],
+     "depends_on": []
+    },
+    {
+     "name": "GatewayRepository",
+     "kind": "class",
+     "package": "com.acme.gateway.repo",
+     "role": "repository",
+     "file": "gateway-service/src/main/java/com/acme/gateway/repo/GatewayRepository.java",
+     "line": 6,
+     "annotations": [
+      "@Repository"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "save",
+       "returns": "String",
+       "params": "String value",
+       "line": 8
+      },
+      {
+       "name": "load",
+       "returns": "String",
+       "params": "String id",
+       "line": 12
+      }
+     ],
+     "depends_on": []
+    }
+   ]
+  },
+  {
+   "name": "ledger-service",
+   "path": "ledger-service",
+   "kind": "service",
+   "build": "maven",
+   "language": "java",
+   "app_name": "ledger-service",
+   "port": "8111",
+   "internal_deps": [
+    "common-core",
+    "common-logging",
+    "report-kit"
+   ],
+   "endpoints": [
+    {
+     "http": "POST",
+     "path": "/api/ledger",
+     "handler": "LedgerController.create",
+     "file": "ledger-service/src/main/java/com/acme/ledger/api/LedgerController.java",
+     "line": 22,
+     "flow": [
+      "LedgerService.create",
+      "LedgerRepository.save"
+     ]
+    },
+    {
+     "http": "GET",
+     "path": "/api/ledger/{id}",
+     "handler": "LedgerController.get",
+     "file": "ledger-service/src/main/java/com/acme/ledger/api/LedgerController.java",
+     "line": 27,
+     "flow": [
+      "LedgerService.find",
+      "LedgerRepository.load"
+     ]
+    }
+   ],
+   "consumes": [
+    {
+     "topic": "txn.posted",
+     "handler": "TxnPostedListener.on",
+     "file": "ledger-service/src/main/java/com/acme/ledger/listener/TxnPostedListener.java",
+     "flow": [
+      "LedgerService.create",
+      "LedgerRepository.save"
+     ]
+    }
+   ],
+   "produces": [],
+   "clients": [],
+   "entities": [
+    {
+     "class": "Ledger",
+     "table": "ledgers",
+     "file": "ledger-service/src/main/java/com/acme/ledger/domain/Ledger.java"
+    }
+   ],
+   "scheduled": [],
+   "scripts": {},
+   "classes": [
+    {
+     "name": "LedgerApplication",
+     "kind": "class",
+     "package": "com.acme.ledger",
+     "role": "model",
+     "file": "ledger-service/src/main/java/com/acme/ledger/LedgerApplication.java",
+     "line": 7,
+     "annotations": [
+      "@SpringBootApplication"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "main",
+       "returns": "void",
+       "params": "String[] args",
+       "line": 9
+      }
+     ],
+     "depends_on": []
+    },
+    {
+     "name": "TxnPostedListener",
+     "kind": "class",
+     "package": "com.acme.ledger.listener",
+     "role": "component",
+     "file": "ledger-service/src/main/java/com/acme/ledger/listener/TxnPostedListener.java",
+     "line": 8,
+     "annotations": [
+      "@Component"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "LedgerService",
+       "name": "ledgerService"
+      }
+     ],
+     "methods": [
+      {
+       "name": "on",
+       "returns": "void",
+       "params": "String msg",
+       "line": 17
+      }
+     ],
+     "depends_on": [
+      "LedgerService"
+     ]
+    },
+    {
+     "name": "LedgerController",
+     "kind": "class",
+     "package": "com.acme.ledger.api",
+     "role": "controller",
+     "file": "ledger-service/src/main/java/com/acme/ledger/api/LedgerController.java",
+     "line": 13,
+     "annotations": [
+      "@RestController",
+      "@RequestMapping"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "LedgerService",
+       "name": "ledgerService"
+      }
+     ],
+     "methods": [
+      {
+       "name": "create",
+       "returns": "String",
+       "params": "@RequestBody String req",
+       "line": 22
+      },
+      {
+       "name": "get",
+       "returns": "String",
+       "params": "@PathVariable String id",
+       "line": 27
+      }
+     ],
+     "depends_on": [
+      "LedgerService"
+     ]
+    },
+    {
+     "name": "LedgerService",
+     "kind": "class",
+     "package": "com.acme.ledger.service",
+     "role": "service",
+     "file": "ledger-service/src/main/java/com/acme/ledger/service/LedgerService.java",
+     "line": 7,
+     "annotations": [
+      "@Service"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "LedgerRepository",
+       "name": "ledgerRepository"
+      }
+     ],
+     "methods": [
+      {
+       "name": "create",
+       "returns": "String",
+       "params": "String req",
+       "line": 15
+      },
+      {
+       "name": "find",
+       "returns": "String",
+       "params": "String id",
+       "line": 20
+      }
+     ],
+     "depends_on": [
+      "LedgerRepository"
+     ]
+    },
+    {
+     "name": "Ledger",
+     "kind": "class",
+     "package": "com.acme.ledger.domain",
+     "role": "entity",
+     "file": "ledger-service/src/main/java/com/acme/ledger/domain/Ledger.java",
+     "line": 9,
+     "annotations": [
+      "@Entity",
+      "@Table"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "String",
+       "name": "id"
+      },
+      {
+       "type": "String",
+       "name": "status"
+      },
+      {
+       "type": "String",
+       "name": "createdBy"
+      },
+      {
+       "type": "String",
+       "name": "updatedAt"
+      }
+     ],
+     "methods": [],
+     "depends_on": []
+    },
+    {
+     "name": "LedgerRepository",
+     "kind": "class",
+     "package": "com.acme.ledger.repo",
+     "role": "repository",
+     "file": "ledger-service/src/main/java/com/acme/ledger/repo/LedgerRepository.java",
+     "line": 6,
+     "annotations": [
+      "@Repository"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "save",
+       "returns": "String",
+       "params": "String value",
+       "line": 8
+      },
+      {
+       "name": "load",
+       "returns": "String",
+       "params": "String id",
+       "line": 12
+      }
+     ],
+     "depends_on": []
+    }
+   ]
+  },
+  {
+   "name": "limits-service",
+   "path": "limits-service",
+   "kind": "service",
+   "build": "maven",
+   "language": "java",
+   "app_name": "limits-service",
+   "port": "8112",
+   "internal_deps": [
+    "common-core",
+    "common-logging",
+    "risk-models"
+   ],
+   "endpoints": [
+    {
+     "http": "POST",
+     "path": "/api/limits",
+     "handler": "LimitsController.create",
+     "file": "limits-service/src/main/java/com/acme/limits/api/LimitsController.java",
+     "line": 22,
+     "flow": [
+      "LimitsService.create",
+      "LimitsRepository.save"
+     ]
+    },
+    {
+     "http": "GET",
+     "path": "/api/limits/{id}",
+     "handler": "LimitsController.get",
+     "file": "limits-service/src/main/java/com/acme/limits/api/LimitsController.java",
+     "line": 27,
+     "flow": [
+      "LimitsService.find",
+      "LimitsRepository.load"
+     ]
+    }
+   ],
+   "consumes": [
+    {
+     "topic": "txn.posted",
+     "handler": "TxnPostedListener.on",
+     "file": "limits-service/src/main/java/com/acme/limits/listener/TxnPostedListener.java",
+     "flow": [
+      "LimitsService.create",
+      "LimitsRepository.save"
+     ]
+    }
+   ],
+   "produces": [],
+   "clients": [],
+   "entities": [
+    {
+     "class": "Limits",
+     "table": "limitss",
+     "file": "limits-service/src/main/java/com/acme/limits/domain/Limits.java"
+    }
+   ],
+   "scheduled": [],
+   "scripts": {},
+   "classes": [
+    {
+     "name": "LimitsApplication",
+     "kind": "class",
+     "package": "com.acme.limits",
+     "role": "model",
+     "file": "limits-service/src/main/java/com/acme/limits/LimitsApplication.java",
+     "line": 7,
+     "annotations": [
+      "@SpringBootApplication"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "main",
+       "returns": "void",
+       "params": "String[] args",
+       "line": 9
+      }
+     ],
+     "depends_on": []
+    },
+    {
+     "name": "TxnPostedListener",
+     "kind": "class",
+     "package": "com.acme.limits.listener",
+     "role": "component",
+     "file": "limits-service/src/main/java/com/acme/limits/listener/TxnPostedListener.java",
+     "line": 8,
+     "annotations": [
+      "@Component"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "LimitsService",
+       "name": "limitsService"
+      }
+     ],
+     "methods": [
+      {
+       "name": "on",
+       "returns": "void",
+       "params": "String msg",
+       "line": 17
+      }
+     ],
+     "depends_on": [
+      "LimitsService"
+     ]
+    },
+    {
+     "name": "LimitsController",
+     "kind": "class",
+     "package": "com.acme.limits.api",
+     "role": "controller",
+     "file": "limits-service/src/main/java/com/acme/limits/api/LimitsController.java",
+     "line": 13,
+     "annotations": [
+      "@RestController",
+      "@RequestMapping"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "LimitsService",
+       "name": "limitsService"
+      }
+     ],
+     "methods": [
+      {
+       "name": "create",
+       "returns": "String",
+       "params": "@RequestBody String req",
+       "line": 22
+      },
+      {
+       "name": "get",
+       "returns": "String",
+       "params": "@PathVariable String id",
+       "line": 27
+      }
+     ],
+     "depends_on": [
+      "LimitsService"
+     ]
+    },
+    {
+     "name": "LimitsService",
+     "kind": "class",
+     "package": "com.acme.limits.service",
+     "role": "service",
+     "file": "limits-service/src/main/java/com/acme/limits/service/LimitsService.java",
+     "line": 7,
+     "annotations": [
+      "@Service"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "LimitsRepository",
+       "name": "limitsRepository"
+      }
+     ],
+     "methods": [
+      {
+       "name": "create",
+       "returns": "String",
+       "params": "String req",
+       "line": 15
+      },
+      {
+       "name": "find",
+       "returns": "String",
+       "params": "String id",
+       "line": 20
+      }
+     ],
+     "depends_on": [
+      "LimitsRepository"
+     ]
+    },
+    {
+     "name": "Limits",
+     "kind": "class",
+     "package": "com.acme.limits.domain",
+     "role": "entity",
+     "file": "limits-service/src/main/java/com/acme/limits/domain/Limits.java",
+     "line": 9,
+     "annotations": [
+      "@Entity",
+      "@Table"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "String",
+       "name": "id"
+      },
+      {
+       "type": "String",
+       "name": "status"
+      },
+      {
+       "type": "String",
+       "name": "createdBy"
+      },
+      {
+       "type": "String",
+       "name": "updatedAt"
+      }
+     ],
+     "methods": [],
+     "depends_on": []
+    },
+    {
+     "name": "LimitsRepository",
+     "kind": "class",
+     "package": "com.acme.limits.repo",
+     "role": "repository",
+     "file": "limits-service/src/main/java/com/acme/limits/repo/LimitsRepository.java",
+     "line": 6,
+     "annotations": [
+      "@Repository"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "save",
+       "returns": "String",
+       "params": "String value",
+       "line": 8
+      },
+      {
+       "name": "load",
+       "returns": "String",
+       "params": "String id",
+       "line": 12
+      }
+     ],
+     "depends_on": []
+    }
+   ]
+  },
+  {
+   "name": "notify-service",
+   "path": "notify-service",
+   "kind": "service",
+   "build": "maven",
+   "language": "java",
+   "app_name": "notify-service",
+   "port": "8109",
+   "internal_deps": [
+    "common-core",
+    "common-logging",
+    "common-security",
+    "common-web",
+    "schema-registry"
+   ],
+   "endpoints": [
+    {
+     "http": "POST",
+     "path": "/api/notify",
+     "handler": "NotifyController.create",
+     "file": "notify-service/src/main/java/com/acme/notify/api/NotifyController.java",
+     "line": 22,
+     "flow": [
+      "NotifyService.create",
+      "NotifyRepository.save",
+      "ProfileClient.call"
+     ]
+    },
+    {
+     "http": "GET",
+     "path": "/api/notify/{id}",
+     "handler": "NotifyController.get",
+     "file": "notify-service/src/main/java/com/acme/notify/api/NotifyController.java",
+     "line": 27,
+     "flow": [
+      "NotifyService.find",
+      "NotifyRepository.load"
+     ]
+    }
+   ],
+   "consumes": [
+    {
+     "topic": "case.closed",
+     "handler": "CaseClosedListener.on",
+     "file": "notify-service/src/main/java/com/acme/notify/listener/CaseClosedListener.java",
+     "flow": [
+      "NotifyService.create",
+      "NotifyRepository.save",
+      "ProfileClient.call"
+     ]
+    },
+    {
+     "topic": "alert.raised",
+     "handler": "AlertRaisedListener.on",
+     "file": "notify-service/src/main/java/com/acme/notify/listener/AlertRaisedListener.java",
+     "flow": [
+      "NotifyService.create",
+      "NotifyRepository.save",
+      "ProfileClient.call"
+     ]
+    }
+   ],
+   "produces": [],
+   "clients": [
+    {
+     "class": "ProfileClient",
+     "name": "profile-service",
+     "url": "",
+     "file": "notify-service/src/main/java/com/acme/notify/client/ProfileClient.java",
+     "methods": [
+      {
+       "name": "call",
+       "http": "POST",
+       "path": "/api/profile"
+      }
+     ]
+    }
+   ],
+   "entities": [
+    {
+     "class": "Notify",
+     "table": "notifys",
+     "file": "notify-service/src/main/java/com/acme/notify/domain/Notify.java"
+    }
+   ],
+   "scheduled": [],
+   "scripts": {},
+   "classes": [
+    {
+     "name": "NotifyApplication",
+     "kind": "class",
+     "package": "com.acme.notify",
+     "role": "model",
+     "file": "notify-service/src/main/java/com/acme/notify/NotifyApplication.java",
+     "line": 7,
+     "annotations": [
+      "@SpringBootApplication"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "main",
+       "returns": "void",
+       "params": "String[] args",
+       "line": 9
+      }
+     ],
+     "depends_on": []
+    },
+    {
+     "name": "CaseClosedListener",
+     "kind": "class",
+     "package": "com.acme.notify.listener",
+     "role": "component",
+     "file": "notify-service/src/main/java/com/acme/notify/listener/CaseClosedListener.java",
+     "line": 8,
+     "annotations": [
+      "@Component"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "NotifyService",
+       "name": "notifyService"
+      }
+     ],
+     "methods": [
+      {
+       "name": "on",
+       "returns": "void",
+       "params": "String msg",
+       "line": 17
+      }
+     ],
+     "depends_on": [
+      "NotifyService"
+     ]
+    },
+    {
+     "name": "AlertRaisedListener",
+     "kind": "class",
+     "package": "com.acme.notify.listener",
+     "role": "component",
+     "file": "notify-service/src/main/java/com/acme/notify/listener/AlertRaisedListener.java",
+     "line": 8,
+     "annotations": [
+      "@Component"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "NotifyService",
+       "name": "notifyService"
+      }
+     ],
+     "methods": [
+      {
+       "name": "on",
+       "returns": "void",
+       "params": "String msg",
+       "line": 17
+      }
+     ],
+     "depends_on": [
+      "NotifyService"
+     ]
+    },
+    {
+     "name": "NotifyController",
+     "kind": "class",
+     "package": "com.acme.notify.api",
+     "role": "controller",
+     "file": "notify-service/src/main/java/com/acme/notify/api/NotifyController.java",
+     "line": 13,
+     "annotations": [
+      "@RestController",
+      "@RequestMapping"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "NotifyService",
+       "name": "notifyService"
+      }
+     ],
+     "methods": [
+      {
+       "name": "create",
+       "returns": "String",
+       "params": "@RequestBody String req",
+       "line": 22
+      },
+      {
+       "name": "get",
+       "returns": "String",
+       "params": "@PathVariable String id",
+       "line": 27
+      }
+     ],
+     "depends_on": [
+      "NotifyService"
+     ]
+    },
+    {
+     "name": "NotifyService",
+     "kind": "class",
+     "package": "com.acme.notify.service",
+     "role": "service",
+     "file": "notify-service/src/main/java/com/acme/notify/service/NotifyService.java",
+     "line": 8,
+     "annotations": [
+      "@Service"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "NotifyRepository",
+       "name": "notifyRepository"
+      },
+      {
+       "type": "ProfileClient",
+       "name": "profileClient"
+      }
+     ],
+     "methods": [
+      {
+       "name": "create",
+       "returns": "String",
+       "params": "String req",
+       "line": 18
+      },
+      {
+       "name": "find",
+       "returns": "String",
+       "params": "String id",
+       "line": 24
+      }
+     ],
+     "depends_on": [
+      "NotifyRepository",
+      "ProfileClient"
+     ]
+    },
+    {
+     "name": "Notify",
+     "kind": "class",
+     "package": "com.acme.notify.domain",
+     "role": "entity",
+     "file": "notify-service/src/main/java/com/acme/notify/domain/Notify.java",
+     "line": 9,
+     "annotations": [
+      "@Entity",
+      "@Table"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "String",
+       "name": "id"
+      },
+      {
+       "type": "String",
+       "name": "status"
+      },
+      {
+       "type": "String",
+       "name": "createdBy"
+      },
+      {
+       "type": "String",
+       "name": "updatedAt"
+      }
+     ],
+     "methods": [],
+     "depends_on": []
+    },
+    {
+     "name": "ProfileClient",
+     "kind": "interface",
+     "package": "com.acme.notify.client",
+     "role": "client",
+     "file": "notify-service/src/main/java/com/acme/notify/client/ProfileClient.java",
+     "line": 8,
+     "annotations": [
+      "@FeignClient"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "call",
+       "returns": "void",
+       "params": "@RequestBody String body",
+       "line": 11
+      }
+     ],
+     "depends_on": []
+    },
+    {
+     "name": "NotifyRepository",
+     "kind": "class",
+     "package": "com.acme.notify.repo",
+     "role": "repository",
+     "file": "notify-service/src/main/java/com/acme/notify/repo/NotifyRepository.java",
+     "line": 6,
+     "annotations": [
+      "@Repository"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "save",
+       "returns": "String",
+       "params": "String value",
+       "line": 8
+      },
+      {
+       "name": "load",
+       "returns": "String",
+       "params": "String id",
+       "line": 12
+      }
+     ],
+     "depends_on": []
+    }
+   ]
+  },
+  {
+   "name": "profile-service",
+   "path": "profile-service",
+   "kind": "service",
+   "build": "maven",
+   "language": "java",
+   "app_name": "profile-service",
+   "port": "8113",
+   "internal_deps": [
+    "common-core",
+    "common-logging",
+    "common-security",
+    "common-web",
+    "schema-registry"
+   ],
+   "endpoints": [
+    {
+     "http": "POST",
+     "path": "/api/profile",
+     "handler": "ProfileController.create",
+     "file": "profile-service/src/main/java/com/acme/profile/api/ProfileController.java",
+     "line": 22,
+     "flow": [
+      "ProfileService.create",
+      "ProfileRepository.save"
+     ]
+    },
+    {
+     "http": "GET",
+     "path": "/api/profile/{id}",
+     "handler": "ProfileController.get",
+     "file": "profile-service/src/main/java/com/acme/profile/api/ProfileController.java",
+     "line": 27,
+     "flow": [
+      "ProfileService.find",
+      "ProfileRepository.load"
+     ]
+    }
+   ],
+   "consumes": [],
+   "produces": [],
+   "clients": [],
+   "entities": [
+    {
+     "class": "Profile",
+     "table": "profiles",
+     "file": "profile-service/src/main/java/com/acme/profile/domain/Profile.java"
+    }
+   ],
+   "scheduled": [],
+   "scripts": {},
+   "classes": [
+    {
+     "name": "ProfileApplication",
+     "kind": "class",
+     "package": "com.acme.profile",
+     "role": "model",
+     "file": "profile-service/src/main/java/com/acme/profile/ProfileApplication.java",
+     "line": 7,
+     "annotations": [
+      "@SpringBootApplication"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "main",
+       "returns": "void",
+       "params": "String[] args",
+       "line": 9
+      }
+     ],
+     "depends_on": []
+    },
+    {
+     "name": "ProfileController",
+     "kind": "class",
+     "package": "com.acme.profile.api",
+     "role": "controller",
+     "file": "profile-service/src/main/java/com/acme/profile/api/ProfileController.java",
+     "line": 13,
+     "annotations": [
+      "@RestController",
+      "@RequestMapping"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "ProfileService",
+       "name": "profileService"
+      }
+     ],
+     "methods": [
+      {
+       "name": "create",
+       "returns": "String",
+       "params": "@RequestBody String req",
+       "line": 22
+      },
+      {
+       "name": "get",
+       "returns": "String",
+       "params": "@PathVariable String id",
+       "line": 27
+      }
+     ],
+     "depends_on": [
+      "ProfileService"
+     ]
+    },
+    {
+     "name": "ProfileService",
+     "kind": "class",
+     "package": "com.acme.profile.service",
+     "role": "service",
+     "file": "profile-service/src/main/java/com/acme/profile/service/ProfileService.java",
+     "line": 7,
+     "annotations": [
+      "@Service"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "ProfileRepository",
+       "name": "profileRepository"
+      }
+     ],
+     "methods": [
+      {
+       "name": "create",
+       "returns": "String",
+       "params": "String req",
+       "line": 15
+      },
+      {
+       "name": "find",
+       "returns": "String",
+       "params": "String id",
+       "line": 20
+      }
+     ],
+     "depends_on": [
+      "ProfileRepository"
+     ]
+    },
+    {
+     "name": "Profile",
+     "kind": "class",
+     "package": "com.acme.profile.domain",
+     "role": "entity",
+     "file": "profile-service/src/main/java/com/acme/profile/domain/Profile.java",
+     "line": 9,
+     "annotations": [
+      "@Entity",
+      "@Table"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "String",
+       "name": "id"
+      },
+      {
+       "type": "String",
+       "name": "status"
+      },
+      {
+       "type": "String",
+       "name": "createdBy"
+      },
+      {
+       "type": "String",
+       "name": "updatedAt"
+      }
+     ],
+     "methods": [],
+     "depends_on": []
+    },
+    {
+     "name": "ProfileRepository",
+     "kind": "class",
+     "package": "com.acme.profile.repo",
+     "role": "repository",
+     "file": "profile-service/src/main/java/com/acme/profile/repo/ProfileRepository.java",
+     "line": 6,
+     "annotations": [
+      "@Repository"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "save",
+       "returns": "String",
+       "params": "String value",
+       "line": 8
+      },
+      {
+       "name": "load",
+       "returns": "String",
+       "params": "String id",
+       "line": 12
+      }
+     ],
+     "depends_on": []
+    }
+   ]
+  },
+  {
+   "name": "report-kit",
+   "path": "report-kit",
+   "kind": "lib",
+   "build": "maven",
+   "language": "java",
+   "app_name": "",
+   "port": "",
+   "internal_deps": [],
+   "endpoints": [],
+   "consumes": [],
+   "produces": [],
+   "clients": [],
+   "entities": [],
+   "scheduled": [],
+   "scripts": {},
+   "classes": [
+    {
+     "name": "Util",
+     "kind": "class",
+     "package": "com.acme.reportkit",
+     "role": "model",
+     "file": "report-kit/src/main/java/com/acme/reportkit/Util.java",
+     "line": 3,
+     "annotations": [],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "tag",
+       "returns": "String",
+       "params": "String value",
+       "line": 8
+      }
+     ],
+     "depends_on": []
+    }
+   ]
+  },
+  {
+   "name": "report-service",
+   "path": "report-service",
+   "kind": "service",
+   "build": "maven",
+   "language": "java",
+   "app_name": "report-service",
+   "port": "8108",
+   "internal_deps": [
+    "common-core",
+    "common-logging",
+    "common-security",
+    "report-kit",
+    "schema-registry"
+   ],
+   "endpoints": [
+    {
+     "http": "POST",
+     "path": "/api/report",
+     "handler": "ReportController.create",
+     "file": "report-service/src/main/java/com/acme/report/api/ReportController.java",
+     "line": 22,
+     "flow": [
+      "ReportService.create",
+      "ReportRepository.save",
+      "LedgerClient.call"
+     ]
+    },
+    {
+     "http": "GET",
+     "path": "/api/report/{id}",
+     "handler": "ReportController.get",
+     "file": "report-service/src/main/java/com/acme/report/api/ReportController.java",
+     "line": 27,
+     "flow": [
+      "ReportService.find",
+      "ReportRepository.load"
+     ]
+    }
+   ],
+   "consumes": [
+    {
+     "topic": "case.closed",
+     "handler": "CaseClosedListener.on",
+     "file": "report-service/src/main/java/com/acme/report/listener/CaseClosedListener.java",
+     "flow": [
+      "ReportService.create",
+      "ReportRepository.save",
+      "LedgerClient.call"
+     ]
+    }
+   ],
+   "produces": [],
+   "clients": [
+    {
+     "class": "LedgerClient",
+     "name": "ledger-service",
+     "url": "",
+     "file": "report-service/src/main/java/com/acme/report/client/LedgerClient.java",
+     "methods": [
+      {
+       "name": "call",
+       "http": "POST",
+       "path": "/api/ledger"
+      }
+     ]
+    }
+   ],
+   "entities": [
+    {
+     "class": "Report",
+     "table": "reports",
+     "file": "report-service/src/main/java/com/acme/report/domain/Report.java"
+    }
+   ],
+   "scheduled": [],
+   "scripts": {},
+   "classes": [
+    {
+     "name": "ReportApplication",
+     "kind": "class",
+     "package": "com.acme.report",
+     "role": "model",
+     "file": "report-service/src/main/java/com/acme/report/ReportApplication.java",
+     "line": 7,
+     "annotations": [
+      "@SpringBootApplication"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "main",
+       "returns": "void",
+       "params": "String[] args",
+       "line": 9
+      }
+     ],
+     "depends_on": []
+    },
+    {
+     "name": "CaseClosedListener",
+     "kind": "class",
+     "package": "com.acme.report.listener",
+     "role": "component",
+     "file": "report-service/src/main/java/com/acme/report/listener/CaseClosedListener.java",
+     "line": 8,
+     "annotations": [
+      "@Component"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "ReportService",
+       "name": "reportService"
+      }
+     ],
+     "methods": [
+      {
+       "name": "on",
+       "returns": "void",
+       "params": "String msg",
+       "line": 17
+      }
+     ],
+     "depends_on": [
+      "ReportService"
+     ]
+    },
+    {
+     "name": "ReportController",
+     "kind": "class",
+     "package": "com.acme.report.api",
+     "role": "controller",
+     "file": "report-service/src/main/java/com/acme/report/api/ReportController.java",
+     "line": 13,
+     "annotations": [
+      "@RestController",
+      "@RequestMapping"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "ReportService",
+       "name": "reportService"
+      }
+     ],
+     "methods": [
+      {
+       "name": "create",
+       "returns": "String",
+       "params": "@RequestBody String req",
+       "line": 22
+      },
+      {
+       "name": "get",
+       "returns": "String",
+       "params": "@PathVariable String id",
+       "line": 27
+      }
+     ],
+     "depends_on": [
+      "ReportService"
+     ]
+    },
+    {
+     "name": "ReportService",
+     "kind": "class",
+     "package": "com.acme.report.service",
+     "role": "service",
+     "file": "report-service/src/main/java/com/acme/report/service/ReportService.java",
+     "line": 8,
+     "annotations": [
+      "@Service"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "ReportRepository",
+       "name": "reportRepository"
+      },
+      {
+       "type": "LedgerClient",
+       "name": "ledgerClient"
+      }
+     ],
+     "methods": [
+      {
+       "name": "create",
+       "returns": "String",
+       "params": "String req",
+       "line": 18
+      },
+      {
+       "name": "find",
+       "returns": "String",
+       "params": "String id",
+       "line": 24
+      }
+     ],
+     "depends_on": [
+      "LedgerClient",
+      "ReportRepository"
+     ]
+    },
+    {
+     "name": "Report",
+     "kind": "class",
+     "package": "com.acme.report.domain",
+     "role": "entity",
+     "file": "report-service/src/main/java/com/acme/report/domain/Report.java",
+     "line": 9,
+     "annotations": [
+      "@Entity",
+      "@Table"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "String",
+       "name": "id"
+      },
+      {
+       "type": "String",
+       "name": "status"
+      },
+      {
+       "type": "String",
+       "name": "createdBy"
+      },
+      {
+       "type": "String",
+       "name": "updatedAt"
+      }
+     ],
+     "methods": [],
+     "depends_on": []
+    },
+    {
+     "name": "LedgerClient",
+     "kind": "interface",
+     "package": "com.acme.report.client",
+     "role": "client",
+     "file": "report-service/src/main/java/com/acme/report/client/LedgerClient.java",
+     "line": 8,
+     "annotations": [
+      "@FeignClient"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "call",
+       "returns": "void",
+       "params": "@RequestBody String body",
+       "line": 11
+      }
+     ],
+     "depends_on": []
+    },
+    {
+     "name": "ReportRepository",
+     "kind": "class",
+     "package": "com.acme.report.repo",
+     "role": "repository",
+     "file": "report-service/src/main/java/com/acme/report/repo/ReportRepository.java",
+     "line": 6,
+     "annotations": [
+      "@Repository"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "save",
+       "returns": "String",
+       "params": "String value",
+       "line": 8
+      },
+      {
+       "name": "load",
+       "returns": "String",
+       "params": "String id",
+       "line": 12
+      }
+     ],
+     "depends_on": []
+    }
+   ]
+  },
+  {
+   "name": "risk-models",
+   "path": "risk-models",
+   "kind": "lib",
+   "build": "maven",
+   "language": "java",
+   "app_name": "",
+   "port": "",
+   "internal_deps": [],
+   "endpoints": [],
+   "consumes": [],
+   "produces": [],
+   "clients": [],
+   "entities": [],
+   "scheduled": [],
+   "scripts": {},
+   "classes": [
+    {
+     "name": "Util",
+     "kind": "class",
+     "package": "com.acme.riskmodels",
+     "role": "model",
+     "file": "risk-models/src/main/java/com/acme/riskmodels/Util.java",
+     "line": 3,
+     "annotations": [],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "tag",
+       "returns": "String",
+       "params": "String value",
+       "line": 8
+      }
+     ],
+     "depends_on": []
+    }
+   ]
+  },
+  {
+   "name": "rules-service",
+   "path": "rules-service",
+   "kind": "service",
+   "build": "maven",
+   "language": "java",
+   "app_name": "rules-service",
+   "port": "8107",
+   "internal_deps": [
+    "common-core",
+    "common-logging",
+    "common-security",
+    "common-web",
+    "risk-models"
+   ],
+   "endpoints": [
+    {
+     "http": "POST",
+     "path": "/api/rules",
+     "handler": "RulesController.create",
+     "file": "rules-service/src/main/java/com/acme/rules/api/RulesController.java",
+     "line": 22,
+     "flow": [
+      "RulesService.create",
+      "RulesRepository.save"
+     ]
+    },
+    {
+     "http": "GET",
+     "path": "/api/rules/{id}",
+     "handler": "RulesController.get",
+     "file": "rules-service/src/main/java/com/acme/rules/api/RulesController.java",
+     "line": 27,
+     "flow": [
+      "RulesService.find",
+      "RulesRepository.load"
+     ]
+    }
+   ],
+   "consumes": [],
+   "produces": [],
+   "clients": [],
+   "entities": [
+    {
+     "class": "Rules",
+     "table": "ruless",
+     "file": "rules-service/src/main/java/com/acme/rules/domain/Rules.java"
+    }
+   ],
+   "scheduled": [],
+   "scripts": {},
+   "classes": [
+    {
+     "name": "RulesApplication",
+     "kind": "class",
+     "package": "com.acme.rules",
+     "role": "model",
+     "file": "rules-service/src/main/java/com/acme/rules/RulesApplication.java",
+     "line": 7,
+     "annotations": [
+      "@SpringBootApplication"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "main",
+       "returns": "void",
+       "params": "String[] args",
+       "line": 9
+      }
+     ],
+     "depends_on": []
+    },
+    {
+     "name": "RulesController",
+     "kind": "class",
+     "package": "com.acme.rules.api",
+     "role": "controller",
+     "file": "rules-service/src/main/java/com/acme/rules/api/RulesController.java",
+     "line": 13,
+     "annotations": [
+      "@RestController",
+      "@RequestMapping"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "RulesService",
+       "name": "rulesService"
+      }
+     ],
+     "methods": [
+      {
+       "name": "create",
+       "returns": "String",
+       "params": "@RequestBody String req",
+       "line": 22
+      },
+      {
+       "name": "get",
+       "returns": "String",
+       "params": "@PathVariable String id",
+       "line": 27
+      }
+     ],
+     "depends_on": [
+      "RulesService"
+     ]
+    },
+    {
+     "name": "RulesService",
+     "kind": "class",
+     "package": "com.acme.rules.service",
+     "role": "service",
+     "file": "rules-service/src/main/java/com/acme/rules/service/RulesService.java",
+     "line": 7,
+     "annotations": [
+      "@Service"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "RulesRepository",
+       "name": "rulesRepository"
+      }
+     ],
+     "methods": [
+      {
+       "name": "create",
+       "returns": "String",
+       "params": "String req",
+       "line": 15
+      },
+      {
+       "name": "find",
+       "returns": "String",
+       "params": "String id",
+       "line": 20
+      }
+     ],
+     "depends_on": [
+      "RulesRepository"
+     ]
+    },
+    {
+     "name": "Rules",
+     "kind": "class",
+     "package": "com.acme.rules.domain",
+     "role": "entity",
+     "file": "rules-service/src/main/java/com/acme/rules/domain/Rules.java",
+     "line": 9,
+     "annotations": [
+      "@Entity",
+      "@Table"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "String",
+       "name": "id"
+      },
+      {
+       "type": "String",
+       "name": "status"
+      },
+      {
+       "type": "String",
+       "name": "createdBy"
+      },
+      {
+       "type": "String",
+       "name": "updatedAt"
+      }
+     ],
+     "methods": [],
+     "depends_on": []
+    },
+    {
+     "name": "RulesRepository",
+     "kind": "class",
+     "package": "com.acme.rules.repo",
+     "role": "repository",
+     "file": "rules-service/src/main/java/com/acme/rules/repo/RulesRepository.java",
+     "line": 6,
+     "annotations": [
+      "@Repository"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "save",
+       "returns": "String",
+       "params": "String value",
+       "line": 8
+      },
+      {
+       "name": "load",
+       "returns": "String",
+       "params": "String id",
+       "line": 12
+      }
+     ],
+     "depends_on": []
+    }
+   ]
+  },
+  {
+   "name": "schema-registry",
+   "path": "schema-registry",
+   "kind": "lib",
+   "build": "maven",
+   "language": "java",
+   "app_name": "",
+   "port": "",
+   "internal_deps": [],
+   "endpoints": [],
+   "consumes": [],
+   "produces": [],
+   "clients": [],
+   "entities": [],
+   "scheduled": [],
+   "scripts": {},
+   "classes": [
+    {
+     "name": "Util",
+     "kind": "class",
+     "package": "com.acme.schemaregistry",
+     "role": "model",
+     "file": "schema-registry/src/main/java/com/acme/schemaregistry/Util.java",
+     "line": 3,
+     "annotations": [],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "tag",
+       "returns": "String",
+       "params": "String value",
+       "line": 8
+      }
+     ],
+     "depends_on": []
+    }
+   ]
+  },
+  {
+   "name": "screening-service",
+   "path": "screening-service",
+   "kind": "service",
+   "build": "maven",
+   "language": "java",
+   "app_name": "screening-service",
+   "port": "8104",
+   "internal_deps": [
+    "common-core",
+    "common-logging",
+    "risk-models"
+   ],
+   "endpoints": [
+    {
+     "http": "POST",
+     "path": "/api/screening",
+     "handler": "ScreeningController.create",
+     "file": "screening-service/src/main/java/com/acme/screening/api/ScreeningController.java",
+     "line": 22,
+     "flow": [
+      "ScreeningService.create",
+      "ScreeningRepository.save",
+      "RulesClient.call",
+      "ScreeningEvents.emit",
+      "publish \u00abscreening.hit\u00bb"
+     ]
+    },
+    {
+     "http": "GET",
+     "path": "/api/screening/{id}",
+     "handler": "ScreeningController.get",
+     "file": "screening-service/src/main/java/com/acme/screening/api/ScreeningController.java",
+     "line": 27,
+     "flow": [
+      "ScreeningService.find",
+      "ScreeningRepository.load"
+     ]
+    }
+   ],
+   "consumes": [
+    {
+     "topic": "txn.posted",
+     "handler": "TxnPostedListener.on",
+     "file": "screening-service/src/main/java/com/acme/screening/listener/TxnPostedListener.java",
+     "flow": [
+      "ScreeningService.create",
+      "ScreeningRepository.save",
+      "RulesClient.call",
+      "ScreeningEvents.emit",
+      "publish \u00abscreening.hit\u00bb"
+     ]
+    }
+   ],
+   "produces": [
+    {
+     "topic": "screening.hit",
+     "file": "screening-service/src/main/java/com/acme/screening/messaging/ScreeningEvents.java"
+    }
+   ],
+   "clients": [
+    {
+     "class": "RulesClient",
+     "name": "rules-service",
+     "url": "",
+     "file": "screening-service/src/main/java/com/acme/screening/client/RulesClient.java",
+     "methods": [
+      {
+       "name": "call",
+       "http": "POST",
+       "path": "/api/rules"
+      }
+     ]
+    }
+   ],
+   "entities": [
+    {
+     "class": "Screening",
+     "table": "screenings",
+     "file": "screening-service/src/main/java/com/acme/screening/domain/Screening.java"
+    }
+   ],
+   "scheduled": [],
+   "scripts": {},
+   "classes": [
+    {
+     "name": "ScreeningApplication",
+     "kind": "class",
+     "package": "com.acme.screening",
+     "role": "model",
+     "file": "screening-service/src/main/java/com/acme/screening/ScreeningApplication.java",
+     "line": 7,
+     "annotations": [
+      "@SpringBootApplication"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "main",
+       "returns": "void",
+       "params": "String[] args",
+       "line": 9
+      }
+     ],
+     "depends_on": []
+    },
+    {
+     "name": "TxnPostedListener",
+     "kind": "class",
+     "package": "com.acme.screening.listener",
+     "role": "component",
+     "file": "screening-service/src/main/java/com/acme/screening/listener/TxnPostedListener.java",
+     "line": 8,
+     "annotations": [
+      "@Component"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "ScreeningService",
+       "name": "screeningService"
+      }
+     ],
+     "methods": [
+      {
+       "name": "on",
+       "returns": "void",
+       "params": "String msg",
+       "line": 17
+      }
+     ],
+     "depends_on": [
+      "ScreeningService"
+     ]
+    },
+    {
+     "name": "ScreeningController",
+     "kind": "class",
+     "package": "com.acme.screening.api",
+     "role": "controller",
+     "file": "screening-service/src/main/java/com/acme/screening/api/ScreeningController.java",
+     "line": 13,
+     "annotations": [
+      "@RestController",
+      "@RequestMapping"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "ScreeningService",
+       "name": "screeningService"
+      }
+     ],
+     "methods": [
+      {
+       "name": "create",
+       "returns": "String",
+       "params": "@RequestBody String req",
+       "line": 22
+      },
+      {
+       "name": "get",
+       "returns": "String",
+       "params": "@PathVariable String id",
+       "line": 27
+      }
+     ],
+     "depends_on": [
+      "ScreeningService"
+     ]
+    },
+    {
+     "name": "ScreeningService",
+     "kind": "class",
+     "package": "com.acme.screening.service",
+     "role": "service",
+     "file": "screening-service/src/main/java/com/acme/screening/service/ScreeningService.java",
+     "line": 9,
+     "annotations": [
+      "@Service"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "ScreeningRepository",
+       "name": "screeningRepository"
+      },
+      {
+       "type": "RulesClient",
+       "name": "rulesClient"
+      },
+      {
+       "type": "ScreeningEvents",
+       "name": "screeningEvents"
+      }
+     ],
+     "methods": [
+      {
+       "name": "create",
+       "returns": "String",
+       "params": "String req",
+       "line": 21
+      },
+      {
+       "name": "find",
+       "returns": "String",
+       "params": "String id",
+       "line": 28
+      }
+     ],
+     "depends_on": [
+      "RulesClient",
+      "ScreeningEvents",
+      "ScreeningRepository"
+     ]
+    },
+    {
+     "name": "Screening",
+     "kind": "class",
+     "package": "com.acme.screening.domain",
+     "role": "entity",
+     "file": "screening-service/src/main/java/com/acme/screening/domain/Screening.java",
+     "line": 9,
+     "annotations": [
+      "@Entity",
+      "@Table"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "String",
+       "name": "id"
+      },
+      {
+       "type": "String",
+       "name": "status"
+      },
+      {
+       "type": "String",
+       "name": "createdBy"
+      },
+      {
+       "type": "String",
+       "name": "updatedAt"
+      }
+     ],
+     "methods": [],
+     "depends_on": []
+    },
+    {
+     "name": "ScreeningEvents",
+     "kind": "class",
+     "package": "com.acme.screening.messaging",
+     "role": "component",
+     "file": "screening-service/src/main/java/com/acme/screening/messaging/ScreeningEvents.java",
+     "line": 7,
+     "annotations": [
+      "@Component"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "KafkaTemplate<String, String>",
+       "name": "kafkaTemplate"
+      }
+     ],
+     "methods": [
+      {
+       "name": "emit",
+       "returns": "void",
+       "params": "String p",
+       "line": 15
+      }
+     ],
+     "depends_on": []
+    },
+    {
+     "name": "RulesClient",
+     "kind": "interface",
+     "package": "com.acme.screening.client",
+     "role": "client",
+     "file": "screening-service/src/main/java/com/acme/screening/client/RulesClient.java",
+     "line": 8,
+     "annotations": [
+      "@FeignClient"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "call",
+       "returns": "void",
+       "params": "@RequestBody String body",
+       "line": 11
+      }
+     ],
+     "depends_on": []
+    },
+    {
+     "name": "ScreeningRepository",
+     "kind": "class",
+     "package": "com.acme.screening.repo",
+     "role": "repository",
+     "file": "screening-service/src/main/java/com/acme/screening/repo/ScreeningRepository.java",
+     "line": 6,
+     "annotations": [
+      "@Repository"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "save",
+       "returns": "String",
+       "params": "String value",
+       "line": 8
+      },
+      {
+       "name": "load",
+       "returns": "String",
+       "params": "String id",
+       "line": 12
+      }
+     ],
+     "depends_on": []
+    }
+   ]
+  },
+  {
+   "name": "txn-service",
+   "path": "txn-service",
+   "kind": "service",
+   "build": "maven",
+   "language": "java",
+   "app_name": "txn-service",
+   "port": "8103",
+   "internal_deps": [
+    "common-core",
+    "common-logging",
+    "common-security",
+    "risk-models",
+    "schema-registry"
+   ],
+   "endpoints": [
+    {
+     "http": "POST",
+     "path": "/api/txn",
+     "handler": "TxnController.create",
+     "file": "txn-service/src/main/java/com/acme/txn/api/TxnController.java",
+     "line": 22,
+     "flow": [
+      "TxnService.create",
+      "TxnRepository.save",
+      "AccountClient.call",
+      "TxnEvents.emit",
+      "publish \u00abtxn.posted\u00bb"
+     ]
+    },
+    {
+     "http": "GET",
+     "path": "/api/txn/{id}",
+     "handler": "TxnController.get",
+     "file": "txn-service/src/main/java/com/acme/txn/api/TxnController.java",
+     "line": 27,
+     "flow": [
+      "TxnService.find",
+      "TxnRepository.load"
+     ]
+    }
+   ],
+   "consumes": [],
+   "produces": [
+    {
+     "topic": "txn.posted",
+     "file": "txn-service/src/main/java/com/acme/txn/messaging/TxnEvents.java"
+    }
+   ],
+   "clients": [
+    {
+     "class": "AccountClient",
+     "name": "account-service",
+     "url": "",
+     "file": "txn-service/src/main/java/com/acme/txn/client/AccountClient.java",
+     "methods": [
+      {
+       "name": "call",
+       "http": "POST",
+       "path": "/api/account"
+      }
+     ]
+    }
+   ],
+   "entities": [
+    {
+     "class": "Txn",
+     "table": "txns",
+     "file": "txn-service/src/main/java/com/acme/txn/domain/Txn.java"
+    }
+   ],
+   "scheduled": [],
+   "scripts": {},
+   "classes": [
+    {
+     "name": "TxnApplication",
+     "kind": "class",
+     "package": "com.acme.txn",
+     "role": "model",
+     "file": "txn-service/src/main/java/com/acme/txn/TxnApplication.java",
+     "line": 7,
+     "annotations": [
+      "@SpringBootApplication"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "main",
+       "returns": "void",
+       "params": "String[] args",
+       "line": 9
+      }
+     ],
+     "depends_on": []
+    },
+    {
+     "name": "TxnController",
+     "kind": "class",
+     "package": "com.acme.txn.api",
+     "role": "controller",
+     "file": "txn-service/src/main/java/com/acme/txn/api/TxnController.java",
+     "line": 13,
+     "annotations": [
+      "@RestController",
+      "@RequestMapping"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "TxnService",
+       "name": "txnService"
+      }
+     ],
+     "methods": [
+      {
+       "name": "create",
+       "returns": "String",
+       "params": "@RequestBody String req",
+       "line": 22
+      },
+      {
+       "name": "get",
+       "returns": "String",
+       "params": "@PathVariable String id",
+       "line": 27
+      }
+     ],
+     "depends_on": [
+      "TxnService"
+     ]
+    },
+    {
+     "name": "TxnService",
+     "kind": "class",
+     "package": "com.acme.txn.service",
+     "role": "service",
+     "file": "txn-service/src/main/java/com/acme/txn/service/TxnService.java",
+     "line": 9,
+     "annotations": [
+      "@Service"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "TxnRepository",
+       "name": "txnRepository"
+      },
+      {
+       "type": "AccountClient",
+       "name": "accountClient"
+      },
+      {
+       "type": "TxnEvents",
+       "name": "txnEvents"
+      }
+     ],
+     "methods": [
+      {
+       "name": "create",
+       "returns": "String",
+       "params": "String req",
+       "line": 21
+      },
+      {
+       "name": "find",
+       "returns": "String",
+       "params": "String id",
+       "line": 28
+      }
+     ],
+     "depends_on": [
+      "AccountClient",
+      "TxnEvents",
+      "TxnRepository"
+     ]
+    },
+    {
+     "name": "Txn",
+     "kind": "class",
+     "package": "com.acme.txn.domain",
+     "role": "entity",
+     "file": "txn-service/src/main/java/com/acme/txn/domain/Txn.java",
+     "line": 9,
+     "annotations": [
+      "@Entity",
+      "@Table"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "String",
+       "name": "id"
+      },
+      {
+       "type": "String",
+       "name": "status"
+      },
+      {
+       "type": "String",
+       "name": "createdBy"
+      },
+      {
+       "type": "String",
+       "name": "updatedAt"
+      }
+     ],
+     "methods": [],
+     "depends_on": []
+    },
+    {
+     "name": "TxnEvents",
+     "kind": "class",
+     "package": "com.acme.txn.messaging",
+     "role": "component",
+     "file": "txn-service/src/main/java/com/acme/txn/messaging/TxnEvents.java",
+     "line": 7,
+     "annotations": [
+      "@Component"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [
+      {
+       "type": "KafkaTemplate<String, String>",
+       "name": "kafkaTemplate"
+      }
+     ],
+     "methods": [
+      {
+       "name": "emit",
+       "returns": "void",
+       "params": "String p",
+       "line": 15
+      }
+     ],
+     "depends_on": []
+    },
+    {
+     "name": "AccountClient",
+     "kind": "interface",
+     "package": "com.acme.txn.client",
+     "role": "client",
+     "file": "txn-service/src/main/java/com/acme/txn/client/AccountClient.java",
+     "line": 8,
+     "annotations": [
+      "@FeignClient"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "call",
+       "returns": "void",
+       "params": "@RequestBody String body",
+       "line": 11
+      }
+     ],
+     "depends_on": []
+    },
+    {
+     "name": "TxnRepository",
+     "kind": "class",
+     "package": "com.acme.txn.repo",
+     "role": "repository",
+     "file": "txn-service/src/main/java/com/acme/txn/repo/TxnRepository.java",
+     "line": 6,
+     "annotations": [
+      "@Repository"
+     ],
+     "extends": "",
+     "implements": "",
+     "fields": [],
+     "methods": [
+      {
+       "name": "save",
+       "returns": "String",
+       "params": "String value",
+       "line": 8
+      },
+      {
+       "name": "load",
+       "returns": "String",
+       "params": "String id",
+       "line": 12
+      }
+     ],
+     "depends_on": []
+    }
+   ]
+  }
+ ],
+ "edges": [
+  {
+   "from": "account-service",
+   "to": "common-core",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "account-service",
+   "to": "common-logging",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "account-service",
+   "to": "common-security",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "account-service",
+   "to": "schema-registry",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "account-service",
+   "to": "db:postgresql: account",
+   "kind": "db",
+   "label": "reads/writes"
+  },
+  {
+   "from": "alerts-service",
+   "to": "common-core",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "alerts-service",
+   "to": "common-logging",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "alerts-service",
+   "to": "common-security",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "alerts-service",
+   "to": "common-web",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "alerts-service",
+   "to": "case-service",
+   "kind": "event",
+   "label": "alert.raised"
+  },
+  {
+   "from": "alerts-service",
+   "to": "notify-service",
+   "kind": "event",
+   "label": "alert.raised"
+  },
+  {
+   "from": "alerts-service",
+   "to": "db:postgresql: alerts",
+   "kind": "db",
+   "label": "reads/writes"
+  },
+  {
+   "from": "audit-service",
+   "to": "common-core",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "audit-service",
+   "to": "common-logging",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "audit-service",
+   "to": "report-kit",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "audit-service",
+   "to": "db:postgresql: audit",
+   "kind": "db",
+   "label": "reads/writes"
+  },
+  {
+   "from": "case-service",
+   "to": "common-core",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "case-service",
+   "to": "common-logging",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "case-service",
+   "to": "common-security",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "case-service",
+   "to": "alerts-service",
+   "kind": "rest",
+   "label": "REST (AlertsClient)"
+  },
+  {
+   "from": "case-service",
+   "to": "audit-service",
+   "kind": "event",
+   "label": "case.closed"
+  },
+  {
+   "from": "case-service",
+   "to": "notify-service",
+   "kind": "event",
+   "label": "case.closed"
+  },
+  {
+   "from": "case-service",
+   "to": "report-service",
+   "kind": "event",
+   "label": "case.closed"
+  },
+  {
+   "from": "case-service",
+   "to": "db:postgresql: case",
+   "kind": "db",
+   "label": "reads/writes"
+  },
+  {
+   "from": "customer-service",
+   "to": "common-core",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "customer-service",
+   "to": "common-logging",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "customer-service",
+   "to": "common-security",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "customer-service",
+   "to": "common-web",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "customer-service",
+   "to": "schema-registry",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "customer-service",
+   "to": "account-service",
+   "kind": "rest",
+   "label": "REST (AccountClient)"
+  },
+  {
+   "from": "customer-service",
+   "to": "db:postgresql: customer",
+   "kind": "db",
+   "label": "reads/writes"
+  },
+  {
+   "from": "gateway-service",
+   "to": "common-core",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "gateway-service",
+   "to": "common-logging",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "gateway-service",
+   "to": "common-security",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "gateway-service",
+   "to": "common-web",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "gateway-service",
+   "to": "account-service",
+   "kind": "rest",
+   "label": "REST (AccountClient)"
+  },
+  {
+   "from": "gateway-service",
+   "to": "customer-service",
+   "kind": "rest",
+   "label": "REST (CustomerClient)"
+  },
+  {
+   "from": "gateway-service",
+   "to": "db:postgresql: gateway",
+   "kind": "db",
+   "label": "reads/writes"
+  },
+  {
+   "from": "ledger-service",
+   "to": "common-core",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "ledger-service",
+   "to": "common-logging",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "ledger-service",
+   "to": "report-kit",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "ledger-service",
+   "to": "db:postgresql: ledger",
+   "kind": "db",
+   "label": "reads/writes"
+  },
+  {
+   "from": "limits-service",
+   "to": "common-core",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "limits-service",
+   "to": "common-logging",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "limits-service",
+   "to": "risk-models",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "limits-service",
+   "to": "db:postgresql: limits",
+   "kind": "db",
+   "label": "reads/writes"
+  },
+  {
+   "from": "notify-service",
+   "to": "common-core",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "notify-service",
+   "to": "common-logging",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "notify-service",
+   "to": "common-security",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "notify-service",
+   "to": "common-web",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "notify-service",
+   "to": "schema-registry",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "notify-service",
+   "to": "profile-service",
+   "kind": "rest",
+   "label": "REST (ProfileClient)"
+  },
+  {
+   "from": "notify-service",
+   "to": "db:postgresql: notify",
+   "kind": "db",
+   "label": "reads/writes"
+  },
+  {
+   "from": "profile-service",
+   "to": "common-core",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "profile-service",
+   "to": "common-logging",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "profile-service",
+   "to": "common-security",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "profile-service",
+   "to": "common-web",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "profile-service",
+   "to": "schema-registry",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "profile-service",
+   "to": "db:postgresql: profile",
+   "kind": "db",
+   "label": "reads/writes"
+  },
+  {
+   "from": "report-service",
+   "to": "common-core",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "report-service",
+   "to": "common-logging",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "report-service",
+   "to": "common-security",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "report-service",
+   "to": "report-kit",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "report-service",
+   "to": "schema-registry",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "report-service",
+   "to": "ledger-service",
+   "kind": "rest",
+   "label": "REST (LedgerClient)"
+  },
+  {
+   "from": "report-service",
+   "to": "db:postgresql: report",
+   "kind": "db",
+   "label": "reads/writes"
+  },
+  {
+   "from": "rules-service",
+   "to": "common-core",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "rules-service",
+   "to": "common-logging",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "rules-service",
+   "to": "common-security",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "rules-service",
+   "to": "common-web",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "rules-service",
+   "to": "risk-models",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "rules-service",
+   "to": "db:postgresql: risk",
+   "kind": "db",
+   "label": "reads/writes"
+  },
+  {
+   "from": "screening-service",
+   "to": "common-core",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "screening-service",
+   "to": "common-logging",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "screening-service",
+   "to": "risk-models",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "screening-service",
+   "to": "rules-service",
+   "kind": "rest",
+   "label": "REST (RulesClient)"
+  },
+  {
+   "from": "screening-service",
+   "to": "alerts-service",
+   "kind": "event",
+   "label": "screening.hit"
+  },
+  {
+   "from": "screening-service",
+   "to": "audit-service",
+   "kind": "event",
+   "label": "screening.hit"
+  },
+  {
+   "from": "screening-service",
+   "to": "db:postgresql: risk",
+   "kind": "db",
+   "label": "reads/writes"
+  },
+  {
+   "from": "txn-service",
+   "to": "common-core",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "txn-service",
+   "to": "common-logging",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "txn-service",
+   "to": "common-security",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "txn-service",
+   "to": "risk-models",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "txn-service",
+   "to": "schema-registry",
+   "kind": "jar",
+   "label": "uses"
+  },
+  {
+   "from": "txn-service",
+   "to": "account-service",
+   "kind": "rest",
+   "label": "REST (AccountClient)"
+  },
+  {
+   "from": "txn-service",
+   "to": "ledger-service",
+   "kind": "event",
+   "label": "txn.posted"
+  },
+  {
+   "from": "txn-service",
+   "to": "limits-service",
+   "kind": "event",
+   "label": "txn.posted"
+  },
+  {
+   "from": "txn-service",
+   "to": "screening-service",
+   "kind": "event",
+   "label": "txn.posted"
+  },
+  {
+   "from": "txn-service",
+   "to": "db:postgresql: txn",
+   "kind": "db",
+   "label": "reads/writes"
+  }
+ ],
+ "externals": [
+  {
+   "id": "db:postgresql: account",
+   "kind": "db",
+   "name": "postgresql: account"
+  },
+  {
+   "id": "db:postgresql: alerts",
+   "kind": "db",
+   "name": "postgresql: alerts"
+  },
+  {
+   "id": "db:postgresql: audit",
+   "kind": "db",
+   "name": "postgresql: audit"
+  },
+  {
+   "id": "db:postgresql: case",
+   "kind": "db",
+   "name": "postgresql: case"
+  },
+  {
+   "id": "db:postgresql: customer",
+   "kind": "db",
+   "name": "postgresql: customer"
+  },
+  {
+   "id": "db:postgresql: gateway",
+   "kind": "db",
+   "name": "postgresql: gateway"
+  },
+  {
+   "id": "db:postgresql: ledger",
+   "kind": "db",
+   "name": "postgresql: ledger"
+  },
+  {
+   "id": "db:postgresql: limits",
+   "kind": "db",
+   "name": "postgresql: limits"
+  },
+  {
+   "id": "db:postgresql: notify",
+   "kind": "db",
+   "name": "postgresql: notify"
+  },
+  {
+   "id": "db:postgresql: profile",
+   "kind": "db",
+   "name": "postgresql: profile"
+  },
+  {
+   "id": "db:postgresql: report",
+   "kind": "db",
+   "name": "postgresql: report"
+  },
+  {
+   "id": "db:postgresql: risk",
+   "kind": "db",
+   "name": "postgresql: risk"
+  },
+  {
+   "id": "db:postgresql: txn",
+   "kind": "db",
+   "name": "postgresql: txn"
+  }
+ ]
+}

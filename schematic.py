@@ -24,7 +24,7 @@ import os
 import re
 import sys
 import xml.etree.ElementTree as ET
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -55,6 +55,12 @@ METHOD_RE = re.compile(
     r'^[ \t]*((?:@[\w.]+(?:\((?:[^()]|\([^()]*\))*\))?\s*)*)'
     r'(?:public|protected|private)\s+(?:static\s+)?(?:final\s+)?(?:synchronized\s+)?'
     r'([\w.<>\[\],\s?]+?)\s+(\w+)\s*\(([^)]*)\)\s*(?:throws\s+[\w.,\s]+?)?\s*\{', re.M)
+
+# interface / abstract signatures end with ';' and carry no visibility modifier
+IFACE_METHOD_RE = re.compile(
+    r'^[ \t]*((?:@[\w.]+(?:\((?:[^()]|\([^()]*\))*\))?\s*)*)'
+    r'(?:public\s+|abstract\s+)*'
+    r'([\w.<>\[\],\s?]+?)\s+(\w+)\s*\(([^)]*)\)\s*(?:throws\s+[\w.,\s]+?)?\s*;', re.M)
 
 CONST_RE = re.compile(r'static\s+final\s+String\s+(\w+)\s*=\s*"([^"]+)"')
 SEND_LITERAL_RE = re.compile(r'\.send\(\s*"([^"]+)"')
@@ -285,6 +291,19 @@ def parse_java(path, rel, text):
                 "anno_blob": mannos,
             })
             cls["_bodies"][mname] = mbody
+        if kind == "interface":
+            for mm in IFACE_METHOD_RE.finditer(body):
+                mannos, ret, mname = mm.group(1) or "", mm.group(2).strip(), mm.group(3)
+                if mname == name or ret.split()[-1] in ("new", "return", "import", "package"):
+                    continue
+                if any(m["name"] == mname for m in cls["methods"]):
+                    continue
+                cls["methods"].append({
+                    "name": mname, "returns": ret,
+                    "params": re.sub(r'\s+', ' ', mm.group(4).strip()),
+                    "line": cls["line"] + line_of(body, mm.start(3)) - 1,
+                    "anno_blob": mannos,
+                })
         classes.append(cls)
     return classes
 
@@ -476,8 +495,16 @@ def analyze(root, excludes):
                     um = re.search(r'url\s*=\s*"([^"]*)"', blob)
                     if um:
                         url = resolve_value(um.group(1))
+                methods = []
+                for m in cls["methods"]:
+                    if "Mapping" not in m["anno_blob"]:
+                        continue
+                    mp = mapping_of(m["anno_blob"])
+                    if not mp:
+                        continue
+                    methods.append({"name": m["name"], "http": mp[0], "path": mp[1]})
                 proj.clients.append({"class": cls["name"], "name": name, "url": url,
-                                     "file": cls["file"]})
+                                     "file": cls["file"], "methods": methods})
             if cls["role"] == "entity":
                 tbl = re.search(r'@Table\s*\(\s*name\s*=\s*"([^"]*)"', cls["anno_blob"])
                 proj.entities.append({"class": cls["name"],
@@ -487,7 +514,8 @@ def analyze(root, excludes):
                 for topic in kafka_topics_of(m["anno_blob"], resolve_value):
                     proj.consumes.append({"topic": topic,
                                           "handler": f'{cls["name"]}.{m["name"]}',
-                                          "file": cls["file"]})
+                                          "file": cls["file"],
+                                          "flow": trace_flow(proj, cls["name"], m["name"])})
                 sch = re.search(r'@Scheduled\s*\(([^)]*)\)', m["anno_blob"])
                 if sch:
                     proj.scheduled.append({"handler": f'{cls["name"]}.{m["name"]}',
@@ -979,7 +1007,7 @@ def emit(root, out, projects, edges, externals, files_parsed):
         write(out / "services" / f"{slug(p.name)}.md", "\n".join(s) + "\n")
 
     graph = {
-        "schema": "schematic/1",
+        "schema": "schematic/2",
         "generated": now,
         "root": str(root),
         "projects": [{
@@ -1025,6 +1053,10 @@ changes: `python3 schematic.py {root} --out {out}`.
   services talk and how.
 
 ## Adding a feature from a spec
+0. Fastest path: run `python3 schematic.py {root} --plan "<feature words>" --json`
+   — it scores owning-service candidates and emits a concrete file plan
+   (packages, naming patterns, suggested paths). Humans get the same thing
+   in index.html under PLAN.
 1. Match spec nouns to `entities` and `endpoints` to pick the owning service.
 2. Open that service's md page; follow its existing layering (Web →
    Application → Persistence) — put new code in the same layers.
@@ -1041,10 +1073,23 @@ changes: `python3 schematic.py {root} --out {out}`.
     write(out / "AGENT_GUIDE.md", guide)
 
     graph_min = {
-        "nodes": [{"id": p.name, "kind": p.kind} for p in projects] +
-                 [{"id": x["id"], "kind": x["kind"], "label": x["name"]} for x in externals],
-        "edges": [{"f": e["from"], "t": e["to"], "k": e["kind"], "l": e["label"]}
-                  for e in edges],
+        "schema": "schematic/2",
+        "generated": now,
+        "root": str(root),
+        "projects": [{
+            "name": p.name, "kind": p.kind, "build": p.build, "language": p.language,
+            "app_name": p.app_name, "port": p.port,
+            "path": str(p.path.relative_to(root) if p.path != root else "."),
+            "internal_deps": p.internal_deps,
+            "endpoints": p.endpoints, "consumes": p.consumes, "produces": p.produces,
+            "clients": p.clients, "entities": p.entities, "scheduled": p.scheduled,
+            "classes": [{"name": c["name"], "kind": c["kind"], "package": c["package"],
+                         "role": c["role"], "file": c["file"], "line": c["line"],
+                         "depends_on": c.get("depends_on", [])}
+                        for c in p.classes],
+        } for p in projects],
+        "edges": edges,
+        "externals": externals,
     }
     emit_html(out, diagrams, now, root, graph_min)
 
@@ -1060,187 +1105,814 @@ def rel_link(out, root, rel_file, line):
 def emit_html(out, diagrams, now, root, graph_min):
     data = json.dumps([{"g": g, "t": t, "c": c} for g, t, c in diagrams])
     gdata = json.dumps(graph_min)
-    html = """<!DOCTYPE html>
+    html = r"""<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>Architecture Atlas</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-:root{--bg:#111417;--panel:#181c21;--ink:#d7dde4;--dim:#7b8794;--acc:#e8a13c;--line:#262c33}
-*{box-sizing:border-box;margin:0}
-body{display:flex;height:100vh;font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;background:var(--bg);color:var(--ink)}
-nav{width:280px;min-width:280px;overflow-y:auto;border-right:1px solid var(--line);padding:16px}
-nav h1{font-size:13px;letter-spacing:.18em;color:var(--acc);margin-bottom:2px}
-nav .meta{font-size:11px;color:var(--dim);margin-bottom:14px;word-break:break-all}
-nav .group{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.1em;margin:14px 0 4px}
-nav a{display:block;padding:4px 8px;color:var(--ink);text-decoration:none;border-radius:4px;font-size:12.5px}
-nav a:hover,nav a.on{background:var(--panel);color:var(--acc)}
-main{flex:1;overflow:auto;padding:24px}
-main h2{font-size:15px;margin-bottom:14px;color:var(--acc)}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:18px;overflow:auto}
-.card svg{max-width:none}
-pre.fallback{white-space:pre-wrap;font-size:12px;color:var(--dim)}
-.warn{margin-top:10px;font-size:12px;color:var(--dim)}
-input#q{width:100%;padding:6px 8px;background:var(--panel);border:1px solid var(--line);border-radius:4px;color:var(--ink);font:inherit;margin-bottom:8px}
-.ctl{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:10px;font-size:12px;color:var(--dim)}
-.ctl label{display:flex;align-items:center;gap:5px;cursor:pointer}
-.ctl button{background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:4px;padding:3px 10px;font:inherit;cursor:pointer}
-.chip{width:10px;height:10px;border-radius:2px;display:inline-block}
-#xp{width:100%;height:620px;background:var(--bg);border:1px solid var(--line);border-radius:8px;touch-action:none;display:block}
-.nlab{font-size:10px;fill:#97a1ac;pointer-events:none}
-.nlab.svc{font-size:11px;fill:#d7dde4;font-weight:bold}
+:root{--bg:#0e1114;--panel:#161b20;--panel2:#1b2127;--ink:#d7dde4;--dim:#7b8794;--faint:#4a5560;
+--acc:#e8a13c;--blue:#6aa9ff;--green:#57c99b;--purple:#b48ce8;--red:#e06c60;--line:#262c33}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;background:var(--bg);color:var(--ink);
+display:flex;flex-direction:column;overflow:hidden}
+/* top bar */
+#bar{display:flex;align-items:center;gap:18px;padding:10px 16px;border-bottom:1px solid var(--line);flex-shrink:0}
+#brand{font-size:13px;letter-spacing:.22em;color:var(--acc);font-weight:bold;white-space:nowrap}
+#brand small{display:block;letter-spacing:.04em;color:var(--dim);font-size:10px;font-weight:normal}
+#tabs{display:flex;gap:4px}
+#tabs button{background:none;border:1px solid transparent;color:var(--dim);font:inherit;font-size:12px;
+letter-spacing:.12em;padding:5px 14px;border-radius:6px;cursor:pointer}
+#tabs button.on{color:var(--acc);border-color:var(--line);background:var(--panel)}
+#tabs button:hover{color:var(--ink)}
+#sbox{margin-left:auto;position:relative}
+#search{width:340px;padding:6px 10px;background:var(--panel);border:1px solid var(--line);border-radius:6px;
+color:var(--ink);font:inherit;font-size:12px}
+#search:focus{outline:none;border-color:var(--acc)}
+#sres{position:absolute;top:34px;right:0;width:420px;max-height:400px;overflow:auto;background:var(--panel2);
+border:1px solid var(--line);border-radius:8px;display:none;z-index:50;box-shadow:0 10px 30px #0009}
+#sres div{padding:6px 12px;cursor:pointer;display:flex;gap:8px;align-items:baseline}
+#sres div:hover{background:var(--panel)}
+#sres .k{font-size:10px;color:var(--dim);width:64px;flex-shrink:0;text-align:right}
+/* body */
+#main{display:flex;flex:1;min-height:0}
+#stage{flex:1;position:relative;min-width:0}
+#map{width:100%;height:100%;display:block;touch-action:none;cursor:grab;
+background-image:radial-gradient(circle,#1c2229 1px,transparent 1px);background-size:26px 26px}
+#legend{position:absolute;left:14px;bottom:12px;display:flex;gap:14px;font-size:11px;color:var(--dim);
+background:#0e1114cc;padding:6px 12px;border-radius:6px;border:1px solid var(--line)}
+.lg{display:flex;align-items:center;gap:5px}
+.sw{width:14px;height:3px;border-radius:2px}
+.swd{width:10px;height:10px;border-radius:50%}
+#hud{position:absolute;left:14px;top:12px;font-size:11px;color:var(--dim);background:#0e1114cc;
+padding:6px 12px;border-radius:6px;border:1px solid var(--line);max-width:60%}
+#hud b{color:var(--ink)}
+/* drawer */
+#drawer{width:400px;flex-shrink:0;border-left:1px solid var(--line);overflow-y:auto;padding:16px;background:var(--panel)}
+#drawer h3{font-size:13px;color:var(--acc);margin-bottom:2px;letter-spacing:.04em}
+#drawer h4{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.12em;margin:16px 0 6px}
+#drawer .sub{font-size:11px;color:var(--dim);margin-bottom:10px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.chip{font-size:10.5px;padding:2px 8px;border-radius:10px;border:1px solid var(--line);color:var(--dim);background:var(--bg)}
+.chip.amber{color:var(--acc);border-color:#e8a13c44}
+.chip.blue{color:var(--blue);border-color:#6aa9ff44}
+.chip.green{color:var(--green);border-color:#57c99b44}
+.chip.red{color:var(--red);border-color:#e06c6044}
+.row{padding:6px 8px;border-radius:6px;font-size:12px;cursor:pointer;display:flex;gap:8px;align-items:baseline}
+.row:hover{background:var(--panel2)}
+.row .m{color:var(--acc);width:44px;flex-shrink:0;font-size:10.5px}
+.row .dim{color:var(--dim);font-size:11px}
+.file{font-size:10.5px;color:var(--faint);word-break:break-all;cursor:pointer}
+.file:hover{color:var(--dim)}
+.step{display:flex;gap:10px;padding:7px 0;border-bottom:1px solid #1d232a}
+.step .n{width:22px;height:22px;border-radius:50%;background:var(--panel2);border:1px solid var(--line);
+flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:10px;color:var(--dim)}
+.step.entry .n{border-color:var(--acc);color:var(--acc)}
+.step.publish .n{border-color:var(--blue);color:var(--blue)}
+.step.consume .n{border-color:var(--blue);color:var(--blue)}
+.step .t{font-size:12px}
+.step .svc{font-size:10px;color:var(--dim);letter-spacing:.06em}
+textarea{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:6px;color:var(--ink);
+font:inherit;font-size:12px;padding:8px;resize:vertical;min-height:64px}
+textarea:focus{outline:none;border-color:var(--acc)}
+button.act{background:var(--acc);color:#14100a;border:none;border-radius:6px;padding:7px 14px;font:inherit;
+font-size:12px;font-weight:bold;cursor:pointer;margin-top:8px}
+button.ghost{background:none;border:1px solid var(--line);color:var(--dim);border-radius:6px;padding:5px 12px;
+font:inherit;font-size:11px;cursor:pointer;margin-top:8px}
+button.ghost:hover{color:var(--ink);border-color:var(--dim)}
+.score{font-size:11px;color:var(--dim)}
+.cand{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:8px 0;cursor:pointer}
+.cand:hover{border-color:var(--acc)}
+.cand.win{border-color:var(--acc)}
+.cand b{color:var(--acc)}
+.plan-file{font-size:11px;padding:4px 8px;background:var(--bg);border-radius:4px;margin:3px 0;word-break:break-all}
+.plan-file b{color:var(--green);font-weight:normal}
+.note{font-size:11px;color:var(--dim);padding:8px 10px;border:1px dashed var(--line);border-radius:6px;margin:8px 0}
+/* map svg */
+.nodeS rect{fill:var(--panel2);stroke:var(--line);stroke-width:1.2;rx:8}
+.nodeS text.nm{fill:var(--ink);font-size:13px;font-weight:bold}
+.nodeS text.pt{fill:var(--dim);font-size:10.5px}
+.nodeS.sel rect{stroke:#fff;stroke-width:1.8}
+.nodeS.hot rect{stroke:var(--acc);stroke-width:1.8}
+.nodeS.up rect{stroke:var(--red);stroke-width:1.6}
+.nodeS.down rect{stroke:var(--acc);stroke-width:1.6}
+.nodeS.dimd,.edgeP.dimd,.nodeT.dimd,.sat.dimd{opacity:.3}
+.nodeT rect{fill:#131a24;stroke:var(--blue);stroke-dasharray:4 3;stroke-width:1;rx:11}
+.nodeT text{fill:var(--blue);font-size:10px}
+.nodeT.hot rect{stroke-width:2;stroke-dasharray:none}
+.sat ellipse,.sat rect{fill:#12181c;stroke:var(--green);stroke-width:1;opacity:.9}
+.sat.api rect{stroke:var(--red)}
+.sat text{fill:var(--dim);font-size:9.5px}
+.edgeP{fill:none;stroke-width:1.4}
+.edgeP.rest{stroke:var(--acc);opacity:.55}
+.edgeP.event{stroke:var(--blue);stroke-dasharray:6 4;opacity:.55}
+.edgeP.db{stroke:var(--green);opacity:.4}
+.edgeP.api{stroke:var(--red);opacity:.4}
+.edgeP.hot{opacity:1;stroke-width:2.2;animation:dashflow .7s linear infinite}
+@keyframes dashflow{to{stroke-dashoffset:-20}}
+.badge{fill:var(--acc);font-size:11px;font-weight:bold}
+svg.lowzoom .nodeS text.nm{font-size:16px}
+svg.lowzoom .nodeS text.pt{display:none}
+svg.lowzoom .sat text{display:none}
+svg.lowzoom .nodeT text{font-size:13px}
+#dia{display:none;flex:1;min-width:0;padding:18px;overflow:auto}
+#dia select{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;
+padding:6px 10px;font:inherit;margin-bottom:14px;max-width:100%}
+#diaview{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px;overflow:auto}
+pre.fallback{white-space:pre-wrap;font-size:11.5px;color:var(--dim)}
+::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:#2a323b;border-radius:4px}
 </style></head><body>
-<nav><h1>SCHEMATIC</h1><div class="meta">__META__</div>
-<input id="q" placeholder="filter…"><div id="list"></div></nav>
-<main><h2 id="title"></h2><div class="card" id="view"></div>
-<div class="warn" id="warn"></div></main>
+<div id="bar">
+  <div id="brand">SCHEMATIC<small id="meta"></small></div>
+  <div id="tabs">
+    <button data-m="map" class="on">MAP</button>
+    <button data-m="trace">TRACE</button>
+    <button data-m="impact">IMPACT</button>
+    <button data-m="plan">PLAN</button>
+    <button data-m="dia">DIAGRAMS</button>
+  </div>
+  <div id="sbox"><input id="search" placeholder="search services, endpoints, topics, classes…  ( / )">
+  <div id="sres"></div></div>
+</div>
+<div id="main">
+  <div id="stage">
+    <svg id="map"></svg>
+    <div id="hud"></div>
+    <div id="legend">
+      <span class="lg"><span class="swd" style="background:var(--acc)"></span>service</span>
+      <span class="lg"><span class="swd" style="background:var(--blue)"></span>topic</span>
+      <span class="lg"><span class="swd" style="background:var(--green)"></span>database</span>
+      <span class="lg"><span class="sw" style="background:var(--acc)"></span>REST</span>
+      <span class="lg"><span class="sw" style="background:var(--blue)"></span>event</span>
+    </div>
+  </div>
+  <div id="dia"></div>
+  <div id="drawer"></div>
+</div>
 <script>
-const D=__DATA__,G=__GRAPH__;
-const ITEMS=[{g:'System',t:'Explorer · interactive map',x:1}].concat(D);
-let mermaidOK=false;
-const list=document.getElementById('list'),view=document.getElementById('view'),
-title=document.getElementById('title'),warn=document.getElementById('warn');
-function render(){const q=(document.getElementById('q').value||'').toLowerCase();
-list.innerHTML='';let g0='';ITEMS.forEach(function(d,i){
-if(q&&!(d.t.toLowerCase().includes(q)||d.g.toLowerCase().includes(q)))return;
-if(d.g!==g0){g0=d.g;const h=document.createElement('div');h.className='group';h.textContent=d.g;list.appendChild(h);}
-const a=document.createElement('a');a.textContent=d.t;a.href='#';a.dataset.i=i;
-a.onclick=function(e){e.preventDefault();show(i)};list.appendChild(a);});}
-async function show(i){const d=ITEMS[i];title.textContent=d.t;warn.textContent='';
-[...list.children].forEach(function(a){if(a.classList)a.classList.toggle('on',a.dataset&&a.dataset.i==i)});
-if(d.x){explorer();return;}
-if(mermaidOK){try{const r=await mermaid.render('m'+i+'_'+Date.now(),d.c);view.innerHTML=r.svg;return}
-catch(e){warn.textContent='Mermaid could not render this diagram: '+e.message;}}
-view.innerHTML='<pre class="fallback"></pre>';view.firstChild.textContent=d.c;
-if(!mermaidOK)warn.textContent='Offline: mermaid.js CDN unreachable, showing diagram source. The Explorer and the .md files still work.';}
+window.__GRAPH__=@@GRAPH@@;
+window.__DIAGRAMS__=@@DIAGRAMS@@;
+</script>
+<script>
+'use strict';
+const G=window.__GRAPH__||{projects:[],edges:[],externals:[]};
+const DIA=window.__DIAGRAMS__||[];
+const P=G.projects||[];
+const services=P.filter(p=>p.kind==='service');
+const fronts=P.filter(p=>p.kind==='node');
+const libs=P.filter(p=>p.kind==='lib');
+const byName={},byApp={};
+P.forEach(p=>{byName[p.name]=p;if(p.app_name)byApp[p.app_name]=p;
+p._cls={};(p.classes||[]).forEach(c=>p._cls[c.name]=c);});
+const topics={};
+function topicRec(t){if(!topics[t])topics[t]={name:t,producers:[],consumers:[]};return topics[t]}
+P.forEach(p=>{(p.produces||[]).forEach(pr=>{const r=topicRec(pr.topic);if(!r.producers.includes(p.name))r.producers.push(p.name)});
+(p.consumes||[]).forEach(c=>{const r=topicRec(c.topic);if(!r.consumers.includes(p.name))r.consumers.push(p.name)});});
+const externals={};(G.externals||[]).forEach(x=>externals[x.id]=x);
 
-/* ------- Explorer: dependency-free force-layout graph ------- */
-const EK={rest:'#e8a13c',event:'#6aa9ff',db:'#57c99b',uses:'#4d5867'};
-const NC={service:'#e8a13c',lib:'#8892a0',node:'#b48ce8',db:'#57c99b',broker:'#6aa9ff',api:'#d06a6a'};
+/* ---------- graph model for map: services + fronts + topics; externals as satellites ---------- */
+const NODES={};  // id -> {id,type,label,w,h,x,y,layer,ord,sats:[]}
+const EDGES=[];  // {f,t,kind,key}
+services.concat(fronts).forEach(p=>{NODES[p.name]={id:p.name,type:p.kind==='node'?'front':'svc',
+label:p.name,w:168,h:44,sats:[]}});
+Object.values(topics).forEach(t=>{NODES['topic:'+t.name]={id:'topic:'+t.name,type:'topic',label:t.name,
+w:Math.max(90,t.name.length*6.6+26),h:24,sats:[]}});
+(G.edges||[]).forEach(e=>{
+  if(e.kind==='rest'&&NODES[e.from]&&NODES[e.to])EDGES.push({f:e.from,t:e.to,kind:'rest',label:e.label});
+  if(e.kind==='rest'&&NODES[e.from]&&externals[e.to])NODES[e.from].sats.push({id:e.to,type:'api',label:externals[e.to].name});
+  if(e.kind==='db'&&NODES[e.from]&&externals[e.to])NODES[e.from].sats.push({id:e.to,type:'db',label:externals[e.to].name});
+});
+Object.values(topics).forEach(t=>{
+  t.producers.forEach(p=>{if(NODES[p])EDGES.push({f:p,t:'topic:'+t.name,kind:'event',label:t.name})});
+  t.consumers.forEach(c=>{if(NODES[c])EDGES.push({f:'topic:'+t.name,t:c,kind:'event',label:t.name})});
+});
+EDGES.forEach(e=>e.key=e.f+'→'+e.t);
+
+/* ---------- layered layout (sugiyama-lite) ---------- */
+function computeLayout(){
+  const ids=Object.keys(NODES);
+  const out={},inn={};ids.forEach(i=>{out[i]=[];inn[i]=[]});
+  const acyc=[];
+  const state={},back=new Set();
+  function dfs(u){state[u]=1;
+    EDGES.filter(e=>e.f===u).forEach(e=>{
+      if(state[e.t]===1)back.add(e.key);
+      else if(!state[e.t])dfs(e.t);});
+    state[u]=2;}
+  ids.forEach(i=>{if(!state[i])dfs(i)});
+  EDGES.forEach(e=>{if(!back.has(e.key)){out[e.f].push(e.t);inn[e.t].push(e.f);acyc.push(e)}});
+  const layer={};ids.forEach(i=>layer[i]=0);
+  const indeg={};ids.forEach(i=>indeg[i]=inn[i].length);
+  const q=ids.filter(i=>indeg[i]===0);
+  while(q.length){const u=q.shift();
+    out[u].forEach(v=>{layer[v]=Math.max(layer[v],layer[u]+1);if(--indeg[v]===0)q.push(v)});}
+  const cols={};ids.forEach(i=>{(cols[layer[i]]=cols[layer[i]]||[]).push(i)});
+  const L=Object.keys(cols).map(Number).sort((a,b)=>a-b);
+  L.forEach(l=>cols[l].sort());
+  for(let s=0;s<4;s++){
+    const dir=s%2===0?L:[...L].reverse();
+    dir.forEach(l=>{
+      const ref=n=>{const nb=s%2===0?inn[n]:out[n];if(!nb.length)return NODES[n]._bc||0;
+        return nb.reduce((a,m)=>a+(NODES[m]._bc||0),0)/nb.length};
+      cols[l].forEach((n,i)=>NODES[n]._bc=NODES[n]._bc===undefined?i:NODES[n]._bc);
+      cols[l].sort((a,b)=>ref(a)-ref(b));
+      cols[l].forEach((n,i)=>NODES[n]._bc=i);});}
+  const XGAP=205,PADX=90,PADY=50,HTARGET=680;
+  let maxH=0;
+  L.forEach(l=>{
+    const col=cols[l],k=col.length;
+    const need=col.reduce((a,id)=>a+NODES[id].h+42+NODES[id].sats.length*30,0);
+    const H=Math.max(HTARGET,need);
+    const step=H/k;
+    col.forEach((id,i)=>{const n=NODES[id];n.layer=l;
+      n.x=PADX+l*XGAP;
+      n.y=PADY+step*(i+0.5)-n.h/2+((k===1&&l%2===1)?44:0);});
+    maxH=Math.max(maxH,PADY+H);});
+  return {w:PADX*2+(L[L.length-1]||0)*XGAP+220,h:maxH+PADY};
+}
+
+/* ---------- svg render ---------- */
 const SVGNS='http://www.w3.org/2000/svg';
-let on={rest:true,event:true,db:true,uses:false},hideIso=true,focus=null;
-let pos={},vel={},alpha=0,scale=1,tx=0,ty=0,active={ns:[],es:[]};
-let svgEl=null,gEl=null,dragId=null,panPt=null,downPt=null,moved=false,CX=600,CY=310;
-function ek(k){return(k==='jar'||k==='pkg')?'uses':k}
-function activeGraph(){
-let es=G.edges.filter(function(e){return on[ek(e.k)]});
-let ns;
-if(focus){const keep=new Set([focus]);
-es.forEach(function(e){if(e.f===focus)keep.add(e.t);if(e.t===focus)keep.add(e.f)});
-es=es.filter(function(e){return keep.has(e.f)&&keep.has(e.t)});
-ns=G.nodes.filter(function(n){return keep.has(n.id)});
-}else{ns=G.nodes;
-if(hideIso){const t=new Set();es.forEach(function(e){t.add(e.f);t.add(e.t)});
-const kept=ns.filter(function(n){return t.has(n.id)});if(kept.length)ns=kept;}}
-const ids=new Set(ns.map(function(n){return n.id}));
-return{ns:ns,es:es.filter(function(e){return ids.has(e.f)&&ids.has(e.t)})};}
-function explorer(){
-view.innerHTML='';
-const bar=document.createElement('div');bar.className='ctl';
-let h='';
-['rest','event','db','uses'].forEach(function(k){
-h+='<label><input type="checkbox" data-k="'+k+'"'+(on[k]?' checked':'')+'>'+
-'<span class="chip" style="background:'+EK[k]+'"></span>'+k+'</label>';});
-h+='<label><input type="checkbox" data-k="iso"'+(hideIso?' checked':'')+'>hide isolated</label>';
-h+='<button id="rst">reset</button><span id="ginfo"></span>';
-bar.innerHTML=h;view.appendChild(bar);
-bar.querySelectorAll('input').forEach(function(cb){cb.onchange=function(){
-if(cb.dataset.k==='iso')hideIso=cb.checked;else on[cb.dataset.k]=cb.checked;rebuild();}});
-bar.querySelector('#rst').onclick=function(){focus=null;scale=1;tx=0;ty=0;rebuild();};
-svgEl=document.createElementNS(SVGNS,'svg');svgEl.setAttribute('id','xp');
-view.appendChild(svgEl);
-gEl=document.createElementNS(SVGNS,'g');svgEl.appendChild(gEl);
-svgEl.addEventListener('pointerdown',bgDown);
-svgEl.addEventListener('pointermove',ptMove);
-svgEl.addEventListener('pointerup',ptUp);
-svgEl.addEventListener('wheel',doZoom,{passive:false});
-CX=(svgEl.clientWidth||1200)/2;CY=310;
-rebuild();}
-function rebuild(){
-active=activeGraph();
-active.ns.forEach(function(n){if(!pos[n.id]){
-pos[n.id]={x:CX+(Math.random()-0.5)*500,y:CY+(Math.random()-0.5)*380};vel[n.id]={x:0,y:0};}});
-gEl.innerHTML='';
-const info=document.getElementById('ginfo');
-if(info)info.textContent=active.ns.length+' nodes · '+active.es.length+' links'+
-(focus?' · focus: '+focus+' (click background to clear)':' · click a node to focus');
-active.es.forEach(function(e){
-const l=document.createElementNS(SVGNS,'line');
-l.setAttribute('stroke',EK[ek(e.k)]);
-l.setAttribute('stroke-opacity',ek(e.k)==='uses'?0.35:0.75);
-l.setAttribute('stroke-width',1.4);
-if(ek(e.k)==='event')l.setAttribute('stroke-dasharray','6 4');
-const t=document.createElementNS(SVGNS,'title');
-t.textContent=e.f+' -> '+e.t+' ('+e.l+')';l.appendChild(t);
-e._el=l;gEl.appendChild(l);});
-active.ns.forEach(function(n){
-const g=document.createElementNS(SVGNS,'g');g.style.cursor='pointer';
-const c=document.createElementNS(SVGNS,'circle');
-c.setAttribute('r',n.kind==='service'?11:n.kind==='lib'?7:8);
-c.setAttribute('fill',NC[n.kind]||'#8892a0');
-c.setAttribute('stroke',n.id===focus?'#ffffff':'#0b0e11');
-c.setAttribute('stroke-width',n.id===focus?2.5:1.5);
-const t=document.createElementNS(SVGNS,'text');
-t.setAttribute('class','nlab'+(n.kind==='service'?' svc':''));
-t.setAttribute('dy',-14);t.setAttribute('text-anchor','middle');
-t.textContent=n.label||n.id;
-g.appendChild(c);g.appendChild(t);
-g.addEventListener('pointerdown',function(ev){dragId=n.id;moved=false;
-downPt=[ev.clientX,ev.clientY];ev.stopPropagation();svgEl.setPointerCapture(ev.pointerId);});
-n._el=g;gEl.appendChild(g);});
-alpha=1;loop();}
-let looping=false;
-function loop(){if(looping)return;looping=true;step();}
-function step(){
-if(!svgEl||!svgEl.isConnected){looping=false;return;}
-if(alpha>0.02){tick();tick();alpha*=0.96;draw();}
-requestAnimationFrame(step);}
-function tick(){
-const N=active.ns,k=alpha;
-for(let i=0;i<N.length;i++){const pa=pos[N[i].id],va=vel[N[i].id];
-for(let j=i+1;j<N.length;j++){const pb=pos[N[j].id],vb=vel[N[j].id];
-let dx=pa.x-pb.x,dy=pa.y-pb.y;const d2=dx*dx+dy*dy+1,d=Math.sqrt(d2);
-const m=Math.min(10,19600/d2)*k,fx=dx/d*m,fy=dy/d*m;
-va.x+=fx;va.y+=fy;vb.x-=fx;vb.y-=fy;}}
-active.es.forEach(function(e){const pa=pos[e.f],pb=pos[e.t],va=vel[e.f],vb=vel[e.t];
-let dx=pb.x-pa.x,dy=pb.y-pa.y;const d=Math.sqrt(dx*dx+dy*dy)+0.01,f=(d-140)*0.02*k;
-dx=dx/d*f;dy=dy/d*f;va.x+=dx;va.y+=dy;vb.x-=dx;vb.y-=dy;});
-N.forEach(function(n){const p=pos[n.id],v=vel[n.id];
-v.x+=(CX-p.x)*0.025*k;v.y+=(CY-p.y)*0.025*k;v.x*=0.8;v.y*=0.8;
-const sp=Math.sqrt(v.x*v.x+v.y*v.y);
-if(sp>40){v.x*=40/sp;v.y*=40/sp;}
-if(n.id!==dragId){p.x+=v.x;p.y+=v.y;}});}
-function draw(){
-active.es.forEach(function(e){const a=pos[e.f],b=pos[e.t];
-e._el.setAttribute('x1',a.x);e._el.setAttribute('y1',a.y);
-e._el.setAttribute('x2',b.x);e._el.setAttribute('y2',b.y);});
-active.ns.forEach(function(n){const p=pos[n.id];
-n._el.setAttribute('transform','translate('+p.x+' '+p.y+')');});
-gEl.setAttribute('transform','translate('+tx+' '+ty+') scale('+scale+')');}
-function bgDown(ev){panPt=[ev.clientX,ev.clientY];moved=false;downPt=[ev.clientX,ev.clientY];}
-function ptMove(ev){
-if(downPt){const dx=ev.clientX-downPt[0],dy=ev.clientY-downPt[1];
-if(dx*dx+dy*dy>16)moved=true;}
-if(dragId){const p=pos[dragId];p.x+=ev.movementX/scale;p.y+=ev.movementY/scale;
-alpha=Math.max(alpha,0.25);draw();}
-else if(panPt){tx+=ev.movementX;ty+=ev.movementY;draw();}}
-function ptUp(){
-if(dragId&&!moved){focus=(focus===dragId)?null:dragId;dragId=null;panPt=null;downPt=null;rebuild();return;}
-if(panPt&&!moved&&!dragId&&focus){focus=null;panPt=null;downPt=null;rebuild();return;}
-dragId=null;panPt=null;downPt=null;}
-function doZoom(ev){ev.preventDefault();
-const s0=scale;scale=Math.min(4,Math.max(0.2,scale*(ev.deltaY<0?1.12:0.89)));
-const r=svgEl.getBoundingClientRect(),cx=ev.clientX-r.left,cy=ev.clientY-r.top;
-tx=cx-(cx-tx)*scale/s0;ty=cy-(cy-ty)*scale/s0;draw();}
+const svg=document.getElementById('map');
+let world=null,vt={x:20,y:10,s:1};
+function el(t,attrs,parent){const e=document.createElementNS(SVGNS,t);
+for(const k in attrs)e.setAttribute(k,attrs[k]);if(parent)parent.appendChild(e);return e}
+const topicLane={};Object.keys(topics).sort().forEach((t,i)=>topicLane[t]=i);
+function edgePath(e){
+  const a=NODES[e.f],b=NODES[e.t];
+  const lane=e.kind==='event'?((topicLane[e.label]||0)%4-1.5)*26:0;
+  const x1=a.x+a.w,y1=a.y+a.h/2,x2=b.x,y2=b.y+b.h/2;
+  if(x2>x1){const dx=Math.max(40,(x2-x1)/2);
+    return 'M'+x1+' '+y1+' C'+(x1+dx)+' '+(y1+lane)+' '+(x2-dx)+' '+(y2+lane)+' '+x2+' '+y2;}
+  const y=Math.max(y1,y2)+70;
+  return 'M'+(a.x+a.w/2)+' '+(a.y+a.h)+' C'+(a.x+a.w/2)+' '+y+' '+(b.x+b.w/2)+' '+y+' '+(b.x+b.w/2)+' '+(b.y+b.h);}
+function drawMap(){
+  svg.innerHTML='';
+  const defs=el('defs',{},svg);
+  [['ah','var(--acc)'],['ahb','var(--blue)']].forEach(([id,c])=>{
+    const m=el('marker',{id:id,viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'},defs);
+    el('path',{d:'M0 0L10 5L0 10z',fill:c==='var(--acc)'?'#e8a13c':'#6aa9ff'},m);});
+  world=el('g',{},svg);
+  EDGES.forEach(e=>{
+    const p=el('path',{d:edgePath(e),class:'edgeP '+e.kind,'data-key':e.key,
+      'marker-end':e.kind==='rest'?'url(#ah)':'url(#ahb)'},world);
+    el('title',{},p).textContent=e.f+' → '+e.t+(e.label?' · '+e.label:'');
+    e._el=p;});
+  Object.values(NODES).forEach(n=>{
+    const g=el('g',{class:n.type==='topic'?'nodeT':'nodeS','data-id':n.id,
+      transform:'translate('+n.x+' '+n.y+')'},world);
+    g.style.cursor='pointer';
+    el('rect',{width:n.w,height:n.h,rx:n.type==='topic'?12:8},g);
+    if(n.type==='topic'){el('text',{x:n.w/2,y:16,'text-anchor':'middle'},g).textContent=n.label;}
+    else{const p=byName[n.id];
+      el('text',{x:12,y:19,class:'nm'},g).textContent=n.label;
+      el('text',{x:12,y:34,class:'pt'},g).textContent=
+        (p&&p.port?':'+p.port+'  ':'')+((p&&p.endpoints&&p.endpoints.length)?p.endpoints.length+' api':'')+
+        ((p&&p.consumes&&p.consumes.length)?'  '+p.consumes.length+' sub':'');}
+    n._el=g;
+    n.sats.forEach((s,i)=>{
+      const sy=n.y+n.h+12+i*30;
+      const sg=el('g',{class:'sat'+(s.type==='api'?' api':''),'data-sat':s.id},world);
+      if(s.type==='db'){el('ellipse',{cx:n.x+50,cy:sy+10,rx:48,ry:10},sg);}
+      else{el('rect',{x:n.x+6,y:sy,width:96,height:20,rx:10},sg);}
+      el('text',{x:n.x+50,y:sy+13,'text-anchor':'middle'},sg).textContent=
+        s.label.length>17?s.label.slice(0,16)+'…':s.label;
+      el('path',{d:'M'+(n.x+50)+' '+(n.y+n.h)+' L'+(n.x+50)+' '+sy,class:'edgeP '+(s.type==='api'?'api':'db')},world);
+      s._el=sg;});
+  });
+  applyView();
+}
+function applyView(){if(world)world.setAttribute('transform','translate('+vt.x+' '+vt.y+') scale('+vt.s+')');svg.classList.toggle('lowzoom',vt.s<0.75)}
+/* pan/zoom */
+let panP=null,downAt=null,movedFar=false;
+svg.addEventListener('pointerdown',ev=>{panP=[ev.clientX,ev.clientY];downAt=[ev.clientX,ev.clientY];movedFar=false;
+svg.setPointerCapture(ev.pointerId);svg.style.cursor='grabbing'});
+svg.addEventListener('pointermove',ev=>{if(!panP)return;
+vt.x+=ev.clientX-panP[0];vt.y+=ev.clientY-panP[1];panP=[ev.clientX,ev.clientY];
+if(downAt&&Math.hypot(ev.clientX-downAt[0],ev.clientY-downAt[1])>5)movedFar=true;applyView()});
+svg.addEventListener('pointerup',ev=>{svg.style.cursor='grab';panP=null;
+if(movedFar)return;
+const g=ev.target.closest('[data-id]'),s=ev.target.closest('[data-sat]');
+if(g)nodeClick(g.getAttribute('data-id'));
+else if(s)nodeClick(s.getAttribute('data-sat'));
+else if(MODE==='map'){select=null;clearHot();overviewCard();}});
+svg.addEventListener('wheel',ev=>{ev.preventDefault();
+const s0=vt.s;vt.s=Math.min(2.5,Math.max(0.25,vt.s*(ev.deltaY<0?1.1:0.9)));
+const r=svg.getBoundingClientRect(),cx=ev.clientX-r.left,cy=ev.clientY-r.top;
+vt.x=cx-(cx-vt.x)*vt.s/s0;vt.y=cy-(cy-vt.y)*vt.s/s0;applyView()},{passive:false});
 
-const s=document.createElement('script');
-s.src='https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js';
-s.onload=function(){mermaid.initialize({startOnLoad:false,theme:'dark',maxTextSize:200000});mermaidOK=true};
-s.onerror=function(){};
-document.head.appendChild(s);
-document.getElementById('q').oninput=render;render();show(0);
-</script></body></html>"""
-    html = html.replace("__DATA__", data).replace("__GRAPH__", gdata)
-    html = html.replace("__META__", f"{now}<br>{root}")
+/* ---------- highlight ---------- */
+function clearHot(){
+  Object.values(NODES).forEach(n=>{if(n._el)n._el.setAttribute('class',
+    (n.type==='topic'?'nodeT':'nodeS'));n.sats.forEach(s=>{if(s._el)s._el.setAttribute('class','sat'+(s.type==='api'?' api':''))})});
+  EDGES.forEach(e=>{if(e._el)e._el.setAttribute('class','edgeP '+e.kind)});
+  world&&world.querySelectorAll('.tbadge').forEach(b=>b.remove());
+}
+function setHot(nodeCls,edgeKeys,dimRest){
+  clearHot();
+  Object.values(NODES).forEach(n=>{
+    const cls=nodeCls[n.id];
+    const base=n.type==='topic'?'nodeT':'nodeS';
+    if(cls)n._el.setAttribute('class',base+' '+cls);
+    else if(dimRest){n._el.setAttribute('class',base+' dimd');
+      n.sats.forEach(s=>s._el&&s._el.setAttribute('class','sat dimd'))}});
+  EDGES.forEach(e=>{
+    if(edgeKeys[e.key])e._el.setAttribute('class','edgeP '+e.kind+' hot');
+    else if(dimRest)e._el.setAttribute('class','edgeP '+e.kind+' dimd')});
+}
+
+/* ---------- trace engine ---------- */
+function resolveClient(p,cls){const cl=(p.clients||[]).find(x=>x.class===cls);
+  if(!cl)return null;return {cl,target:byApp[cl.name]||byName[cl.name]||null}}
+function stitch(svcName,ep){
+  const steps=[],visited=new Set(),pathNodes=[svcName],pathEdges=[];
+  steps.push({type:'entry',svc:svcName,txt:ep.http+' '+ep.path,sub:ep.handler,file:ep.file,line:ep.line});
+  walk(svcName,ep.flow||[],0);
+  function walk(svc,flow,depth){
+    if(depth>6)return;const p=byName[svc];if(!p)return;
+    (flow||[]).forEach(st=>{
+      const pm=st.match(/publish\s*«([^»]+)»/)||st.match(/publish\s+(.+)/);
+      if(pm){const topic=pm[1];
+        steps.push({type:'publish',svc:svc,txt:'publish '+topic});
+        pathNodes.push('topic:'+topic);pathEdges.push(svc+'→topic:'+topic);
+        (topicRec(topic).consumers||[]).forEach(cn=>{
+          const key=cn+'#'+topic;if(visited.has(key))return;visited.add(key);
+          const cp=byName[cn];const ce=cp&&(cp.consumes||[]).find(c=>c.topic===topic);
+          steps.push({type:'consume',svc:cn,txt:(ce&&ce.handler)||'listener',file:ce&&ce.file});
+          pathNodes.push(cn);pathEdges.push('topic:'+topic+'→'+cn);
+          if(ce&&ce.flow)walk(cn,ce.flow,depth+1);});
+        return;}
+      const dot=st.indexOf('.');if(dot<0)return;
+      const cls=st.slice(0,dot),meth=st.slice(dot+1);
+      const c=p._cls[cls];
+      steps.push({type:'call',svc:svc,txt:st,file:c&&c.file,line:c&&c.line,role:c&&c.role});
+      if(c&&c.role==='client'){
+        const r=resolveClient(p,cls);
+        if(r&&r.target){
+          pathNodes.push(r.target.name);pathEdges.push(svc+'→'+r.target.name);
+          const m=(r.cl.methods||[]).find(mm=>mm.name===meth);
+          const ep2=m&&(r.target.endpoints||[]).find(e2=>e2.path===m.path&&(e2.http===m.http||m.http==='ANY'||e2.http==='ANY'));
+          const key=r.target.name+'#'+(m?m.http+m.path:meth);
+          if(ep2&&!visited.has(key)){visited.add(key);
+            steps.push({type:'entry',svc:r.target.name,txt:ep2.http+' '+ep2.path,sub:ep2.handler,file:ep2.file,line:ep2.line});
+            walk(r.target.name,ep2.flow||[],depth+1);}}}
+    });}
+  return {steps,pathNodes,pathEdges};
+}
+function traceTopic(topic){
+  const steps=[],pathNodes=['topic:'+topic],pathEdges=[];
+  const visited=new Set();
+  steps.push({type:'publish',svc:'',txt:'topic '+topic});
+  (topicRec(topic).producers||[]).forEach(pn=>{pathNodes.push(pn);pathEdges.push(pn+'→topic:'+topic);
+    steps.push({type:'call',svc:pn,txt:'produces'});});
+  (topicRec(topic).consumers||[]).forEach(cn=>{
+    const cp=byName[cn];const ce=cp&&(cp.consumes||[]).find(c=>c.topic===topic);
+    pathNodes.push(cn);pathEdges.push('topic:'+topic+'→'+cn);
+    steps.push({type:'consume',svc:cn,txt:(ce&&ce.handler)||'listener',file:ce&&ce.file});
+    if(ce&&ce.flow){const st=stitchFlowOnly(cn,ce.flow,visited);
+      steps.push(...st.steps);st.pathNodes.forEach(x=>pathNodes.push(x));st.pathEdges.forEach(x=>pathEdges.push(x));}});
+  return {steps,pathNodes,pathEdges};
+}
+function stitchFlowOnly(svc,flow,visited){
+  const fake={http:'',path:'',handler:'',flow:flow,file:'',line:0};
+  const r=stitch(svc,fake);r.steps.shift();return r;
+}
+function showTrace(res,titleTxt){
+  const nc={},ek={};
+  res.pathNodes.forEach(n=>{if(NODES[n])nc[n]='hot'});
+  res.pathEdges.forEach(k=>ek[k]=1);
+  setHot(nc,ek,true);
+  let i=0;const seenB={};
+  res.pathNodes.forEach(n=>{const nd=NODES[n];if(!nd)return;i++;
+    const dup=seenB[n]||0;seenB[n]=dup+1;
+    const bx=nd.x+nd.w-4-dup*24,by=nd.y-6;
+    const g=el('g',{class:'tbadge'},world);
+    el('circle',{cx:bx,cy:by,r:10,fill:'#0e1114',stroke:'#e8a13c','stroke-width':1.5},g);
+    el('text',{x:bx,y:by+3.5,'text-anchor':'middle',class:'badge'},g).textContent=i;});
+  const d=document.getElementById('drawer');
+  let h='<h3>'+escapeH(titleTxt)+'</h3><div class="sub">'+res.steps.length+' steps · '+
+    new Set(res.steps.map(s=>s.svc).filter(Boolean)).size+' services</div>';
+  h+='<button class="ghost" onclick="copyTrace()">copy for agent</button><div style="margin-top:10px">';
+  res.steps.forEach((s,idx)=>{
+    h+='<div class="step '+s.type+'"><div class="n">'+(idx+1)+'</div><div>'+
+      '<div class="svc">'+escapeH(s.svc||'')+(s.type==='publish'?' ⇢ kafka':'')+(s.type==='consume'?' ⇠ kafka':'')+'</div>'+
+      '<div class="t">'+escapeH(s.txt)+(s.sub?' <span class="dim">'+escapeH(s.sub)+'</span>':'')+'</div>'+
+      (s.file?'<div class="file" title="'+escapeH(s.file)+'" data-f="'+escapeH(s.file)+(s.line?':'+s.line:'')+'" onclick="copyTxt(this.dataset.f)">'+escapeH(shortPath(s.file))+(s.line?':'+s.line:'')+'</div>':'')+
+      '</div></div>';});
+  h+='</div>';
+  d.innerHTML=h;
+  window._lastTrace={res,titleTxt};
+}
+function copyTrace(){
+  const t=window._lastTrace;if(!t)return;
+  let out='TRACE: '+t.titleTxt+'\n';
+  t.res.steps.forEach((s,i)=>{out+=(i+1)+'. ['+(s.svc||'-')+'] '+s.txt+(s.file?'  ('+s.file+(s.line?':'+s.line:'')+')':'')+'\n'});
+  copyTxt(out);
+}
+function copyTxt(t){try{navigator.clipboard.writeText(t)}catch(e){}}
+function shortPath(f){const p=String(f||'').split('/');return p.length>2?'…/'+p.slice(-2).join('/'):f}
+
+/* ---------- impact ---------- */
+function fullAdj(){
+  const out={},inn={};
+  function add(f,t){(out[f]=out[f]||[]).push(t);(inn[t]=inn[t]||[]).push(f)}
+  (G.edges||[]).forEach(e=>{
+    if(e.kind==='rest'||e.kind==='db')add(e.from,e.to);
+    if(e.kind==='jar'||e.kind==='pkg')add(e.from,e.to);});
+  Object.values(topics).forEach(t=>{
+    t.producers.forEach(p=>add(p,'topic:'+t.name));
+    t.consumers.forEach(c=>add('topic:'+t.name,c));});
+  return {out,inn};
+}
+function bfs(adj,start){const seen=new Set([start]),q=[start],order=[];
+  while(q.length){const u=q.shift();(adj[u]||[]).forEach(v=>{if(!seen.has(v)){seen.add(v);order.push(v);q.push(v)}})}
+  return order}
+function runImpact(id){
+  const {out,inn}=fullAdj();
+  const down=bfs(out,id),up=bfs(inn,id);
+  const nc={};nc[id]='sel';
+  down.forEach(n=>{if(NODES[n]&&!nc[n])nc[n]='down'});
+  up.forEach(n=>{if(NODES[n]&&!nc[n])nc[n]='up'});
+  const ek={};
+  EDGES.forEach(e=>{if(nc[e.f]&&nc[e.t])ek[e.key]=1});
+  setHot(nc,ek,true);
+  const affected=[];
+  services.forEach(s=>(s.endpoints||[]).forEach(ep=>{
+    const r=stitch(s.name,ep);
+    if(r.pathNodes.includes(id)||(byName[id]===undefined&&r.steps.some(st=>st.file&&st.file.startsWith(id))))
+      affected.push({svc:s.name,ep})}));
+  const isLib=byName[id]&&byName[id].kind==='lib';
+  const libDeps=isLib?P.filter(p=>(p.internal_deps||[]).includes(id)).map(p=>p.name):[];
+  const d=document.getElementById('drawer');
+  const name=externals[id]?externals[id].name:id;
+  let h='<h3>Impact · '+escapeH(name)+'</h3>'+
+    '<div class="sub">what could break if this changes</div>';
+  if(isLib){h+='<h4>Dependents ('+libDeps.length+')</h4>'+
+    libDeps.map(x=>'<div class="row" onclick="nodeClick(\''+esq(x)+'\')">'+escapeH(x)+'</div>').join('');
+    const upSvcs=new Set(libDeps);
+    h+='<div class="note">A change here rebuilds every dependent. Endpoints served by dependents: '+
+      services.filter(s=>upSvcs.has(s.name)).reduce((a,s)=>a+(s.endpoints||[]).length,0)+'</div>';}
+  else{
+  h+='<h4>Upstream · calls into this ('+up.filter(n=>NODES[n]).length+')</h4><div class="chips">'+
+    (up.filter(n=>NODES[n]).map(n=>'<span class="chip red">'+escapeH(n.replace('topic:','⚡'))+'</span>').join('')||'<span class="chip">none</span>')+'</div>';
+  h+='<h4>Downstream · this depends on ('+down.length+')</h4><div class="chips">'+
+    (down.map(n=>'<span class="chip amber">'+escapeH((externals[n]?externals[n].name:n).replace('topic:','⚡'))+'</span>').join('')||'<span class="chip">none</span>')+'</div>';
+  h+='<h4>Entry points whose flow touches this ('+affected.length+')</h4>';
+  affected.slice(0,30).forEach(a=>{h+='<div class="row" data-tr="'+esq(a.svc)+'|'+esq(a.ep.http)+'|'+esq(a.ep.path)+'">'+
+    '<span class="m">'+a.ep.http+'</span><span>'+escapeH(a.ep.path)+'</span><span class="dim">'+escapeH(a.svc)+'</span></div>'});
+  if(affected.length>30)h+='<div class="sub">…'+(affected.length-30)+' more</div>';
+  }
+  d.innerHTML=h;
+  d.querySelectorAll('[data-tr]').forEach(r=>r.onclick=()=>{const[s,m,pt]=r.getAttribute('data-tr').split('|');
+    setMode('trace');traceEndpointByKey(s,m,pt)});
+}
+
+/* ---------- planner ---------- */
+const STOP=new Set(['a','an','the','for','to','of','in','on','new','add','feature','support','with','and','or','api','service']);
+function planScore(q){
+  const tokens=q.toLowerCase().split(/[^a-z0-9]+/).filter(t=>t&&!STOP.has(t));
+  const ranked=services.map(p=>{
+    let score=0;const ev=[];
+    tokens.forEach(t=>{
+      (p.entities||[]).forEach(en=>{if(en.class.toLowerCase().includes(t)||String(en.table).toLowerCase().includes(t)){score+=30;ev.push('entity:'+en.class)}});
+      let epPts=0;(p.endpoints||[]).forEach(e=>{if((e.path+' '+e.handler).toLowerCase().includes(t)&&epPts<40){score+=20;epPts+=20;ev.push('endpoint:'+e.http+' '+e.path)}});
+      const tps=[...(p.produces||[]).map(x=>x.topic),...(p.consumes||[]).map(x=>x.topic)];
+      if(tps.some(x=>x.includes(t))){score+=20;ev.push('topic:'+tps.find(x=>x.includes(t)))}
+      if(p.name.includes(t)){score+=25;ev.push('name:'+p.name)}
+      let clPts=0;(p.classes||[]).forEach(c=>{if(c.name.toLowerCase().includes(t)&&clPts<16){score+=8;clPts+=8;ev.push('class:'+c.name)}});
+      if((p.classes||[]).some(c=>(c.package||'').split('.').includes(t))){score+=10;ev.push('package:'+t)}
+    });
+    return {p,score,ev:[...new Set(ev)],tokens};
+  }).filter(r=>r.score>0).sort((a,b)=>b.score-a.score||a.p.name.localeCompare(b.p.name));
+  return {tokens,ranked};
+}
+function modeOf(arr){const c={};let best=null,bn=0;arr.forEach(x=>{c[x]=(c[x]||0)+1;if(c[x]>bn){bn=c[x];best=x}});return best}
+function suffixOf(names){const sufs=names.map(n=>{const m=n.match(/[A-Z][a-z0-9]+$/);return m?m[0]:''}).filter(Boolean);
+  return modeOf(sufs)||''}
+function filePlan(p,tokens){
+  const camel=tokens.slice(0,2).map(t=>t[0].toUpperCase()+t.slice(1)).join('')||'NewFeature';
+  const layers=[['controller','api'],['service','application'],['repository','persistence'],['entity','domain']];
+  const rows=[];
+  layers.forEach(([role])=>{
+    const cls=(p.classes||[]).filter(c=>c.role===role);
+    if(!cls.length)return;
+    const pkg=modeOf(cls.map(c=>c.package))||'';
+    const suf=suffixOf(cls.map(c=>c.name))||(role==='entity'?'':role[0].toUpperCase()+role.slice(1));
+    const fname=camel+(role==='entity'?'':suf)+'.java';
+    rows.push({role,pkg,path:(p.path?p.path+'/':'')+'src/main/java/'+pkg.replace(/\./g,'/')+'/'+fname,
+      near:cls[0].name+' ('+shortPath(cls[0].file)+')'});});
+  return {camel,rows};
+}
+function runPlan(q){
+  const {tokens,ranked}=planScore(q);
+  const d=document.getElementById('drawer');
+  if(!ranked.length){d.querySelector('#planout').innerHTML='<div class="note">No service matches those words. Try domain nouns: entity names, endpoint words, topic names.</div>';clearHot();return;}
+  const top=ranked.slice(0,3);
+  const nc={};top.forEach((r,i)=>{if(NODES[r.p.name])nc[r.p.name]=i===0?'hot':'down'});
+  setHot(nc,{},true);
+  const bk=r=>{const m={};r.ev.forEach(e=>{const k=e.split(':')[0];m[k]=(m[k]||0)+1});
+    return Object.entries(m).map(([k,n])=>n+' '+k).join(' · ')};
+  const win=top[0];const fp=filePlan(win.p,tokens);
+  let h='<h4>Owning service</h4>';
+  h+='<div class="cand win" onclick="nodeClick(\''+esq(win.p.name)+'\')"><b>'+escapeH(win.p.name)+
+    '</b> <span class="score">score '+win.score+' · '+bk(win)+'</span><div class="chips">'+
+    win.ev.slice(0,6).map(e=>'<span class="chip">'+escapeH(e)+'</span>').join('')+'</div></div>';
+  h+='<h4>File plan</h4>';
+  if(fp.rows.length)fp.rows.forEach(r=>{h+='<div class="plan-file"><b>'+r.role+'</b> → '+escapeH(r.path)+
+    '<div class="file">pattern: next to '+escapeH(r.near)+'</div></div>'});
+  else h+='<div class="note">No layered classes detected; follow the service\'s file map.</div>';
+  if(top.length>1){h+='<h4>Also considered</h4>';
+    top.slice(1).forEach((r,i)=>{h+='<div class="row" onclick="nodeClick(\''+esq(r.p.name)+'\')">'+
+      '<span>'+(i+2)+'. '+escapeH(r.p.name)+'</span><span class="dim">score '+r.score+' · '+bk(r)+'</span></div>'});}
+  if(top[1]&&top[1].score>=0.6*win.score){
+    const a=win.p.name,b=top[1].p.name;
+    const restEdge=(G.edges||[]).some(e=>e.kind==='rest'&&((e.from===a&&e.to===b)||(e.from===b&&e.to===a)));
+    const shared=Object.values(topics).find(t=>(t.producers.includes(a)&&t.consumers.includes(b))||(t.producers.includes(b)&&t.consumers.includes(a)));
+    h+='<div class="note">Close call with <b>'+escapeH(b)+'</b> — the feature may span both. Existing channel: '+
+      (shared?('topic ⚡'+escapeH(shared.name)):restEdge?'REST (Feign)':'none — you would need a new one')+'.</div>';}
+  h+='<button class="ghost" onclick="copyBrief()">copy agent brief</button>';
+  d.querySelector('#planout').innerHTML=h;
+  window._lastPlan={q,tokens,ranked:top,fp};
+}
+function copyBrief(){
+  const pl=window._lastPlan;if(!pl)return;
+  const w=pl.ranked[0];
+  let out='FEATURE: '+pl.q+'\nOWNING SERVICE: '+w.p.name+' ('+(w.p.path||'')+')\nEVIDENCE: '+w.ev.slice(0,8).join(', ')+
+    '\n\nFILES TO CREATE (follow neighbors\' conventions):\n';
+  pl.fp.rows.forEach(r=>{out+='- ['+r.role+'] '+r.path+'   (pattern: '+r.near+')\n'});
+  out+='\nCONVENTIONS: constructor injection, layer flow Controller -> Service -> Repository.'+
+    '\nCHECK FIRST: _atlas/services/'+w.p.name.toLowerCase().replace(/[^a-z0-9-]+/g,'-')+'.md and _atlas/graph.json\n';
+  if(pl.ranked[1])out+='RUNNER-UP: '+pl.ranked[1].p.name+' (score '+pl.ranked[1].score+' vs '+w.score+')\n';
+  copyTxt(out);
+}
+
+/* ---------- drawer cards ---------- */
+function escapeH(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function esq(s){return String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'")}
+function overviewCard(){
+  const d=document.getElementById('drawer');
+  const nEp=services.reduce((a,s)=>a+(s.endpoints||[]).length,0);
+  const hubs=[...services].sort((a,b)=>((b.endpoints||[]).length+(b.consumes||[]).length)-((a.endpoints||[]).length+(a.consumes||[]).length)).slice(0,5);
+  let h='<h3>System</h3><div class="sub">'+escapeH((G.root||'').split('/').pop()||'workspace')+' · generated '+escapeH(G.generated||'')+'</div>';
+  h+='<div class="chips"><span class="chip amber">'+services.length+' services</span><span class="chip">'+libs.length+' libs</span>'+
+    '<span class="chip blue">'+Object.keys(topics).length+' topics</span><span class="chip green">'+
+    (G.externals||[]).filter(x=>x.kind==='db').length+' dbs</span><span class="chip">'+nEp+' endpoints</span></div>';
+  h+='<h4>Busiest services</h4>';
+  hubs.forEach(p=>{h+='<div class="row" onclick="nodeClick(\''+esq(p.name)+'\')">'+escapeH(p.name)+
+    '<span class="dim">'+(p.endpoints||[]).length+' api · '+(p.consumes||[]).length+' sub</span></div>'});
+  h+='<h4>Libraries</h4><div class="chips">'+libs.map(l=>'<span class="chip" style="cursor:pointer" onclick="nodeClick(\''+esq(l.name)+'\')">'+escapeH(l.name)+'</span>').join('')+'</div>';
+  h+='<div class="note">Click any node. Tabs: TRACE follows a request end to end (REST hops + Kafka fan-out). IMPACT shows blast radius. PLAN answers “where does this feature go”.</div>';
+  d.innerHTML=h;
+}
+function svcCard(p){
+  const d=document.getElementById('drawer');
+  let h='<h3>'+escapeH(p.name)+'</h3><div class="sub">'+p.kind+' · '+(p.build||'')+(p.port?' · :'+p.port:'')+
+    (p.path?' · '+escapeH(p.path):'')+'</div>';
+  h+='<div class="chips">'+
+    '<span class="chip" style="cursor:pointer" onclick="setMode(\'impact\');runImpact(\''+esq(p.name)+'\')">impact ⌁</span></div>';
+  if((p.endpoints||[]).length){h+='<h4>API — click to trace</h4>';
+    p.endpoints.forEach(e=>{h+='<div class="row" data-tr="'+esq(p.name)+'|'+esq(e.http)+'|'+esq(e.path)+'">'+
+      '<span class="m">'+e.http+'</span><span>'+escapeH(e.path)+'</span><span class="dim">'+escapeH(e.handler)+'</span></div>'});}
+  if((p.consumes||[]).length||(p.produces||[]).length){h+='<h4>Events</h4>';
+    (p.consumes||[]).forEach(c=>{h+='<div class="row" data-tp="'+esq(c.topic)+'"><span class="m">⇠</span><span>'+escapeH(c.topic)+'</span><span class="dim">'+escapeH(c.handler)+'</span></div>'});
+    (p.produces||[]).forEach(pr=>{h+='<div class="row" data-tp="'+esq(pr.topic)+'"><span class="m">⇢</span><span>'+escapeH(pr.topic)+'</span></div>'});}
+  if((p.clients||[]).length){h+='<h4>Calls out</h4>';
+    p.clients.forEach(c=>{h+='<div class="row"><span>'+escapeH(c.class)+'</span><span class="dim">→ '+escapeH(c.name||c.url||'')+'</span></div>'});}
+  if((p.entities||[]).length){h+='<h4>Entities</h4><div class="chips">'+
+    p.entities.map(e=>'<span class="chip green">'+escapeH(e.class)+' ⌁ '+escapeH(e.table)+'</span>').join('')+'</div>';}
+  if((p.internal_deps||[]).length){h+='<h4>Uses</h4><div class="chips">'+
+    p.internal_deps.map(x=>'<span class="chip" style="cursor:pointer" onclick="nodeClick(\''+esq(x)+'\')">'+escapeH(x)+'</span>').join('')+'</div>';}
+  const roles={};(p.classes||[]).forEach(c=>roles[c.role]=(roles[c.role]||0)+1);
+  h+='<h4>Classes</h4><div class="chips">'+Object.entries(roles).map(([r,n])=>'<span class="chip">'+r+' × '+n+'</span>').join('')+'</div>';
+  h+='<div class="note">Full detail: _atlas/services/'+escapeH(p.name.toLowerCase().replace(/[^a-z0-9-]+/g,'-'))+'.md</div>';
+  d.innerHTML=h;
+  d.querySelectorAll('[data-tr]').forEach(r=>r.onclick=()=>{const[s,m,pt]=r.getAttribute('data-tr').split('|');
+    setMode('trace');traceEndpointByKey(s,m,pt)});
+  d.querySelectorAll('[data-tp]').forEach(r=>r.onclick=()=>{setMode('trace');
+    const t=r.getAttribute('data-tp');showTrace(traceTopic(t),'⚡ '+t)});
+}
+function libCard(p){
+  setMode('impact');runImpact(p.name);
+}
+function topicCard(t){
+  showTrace(traceTopic(t),'⚡ '+t);
+}
+function nodeClick(id){
+  if(MODE==='impact'){select=id;runImpact(id);hotSelect(id);return}
+  if(id.startsWith('topic:')){select=id;hotSelect(id);setMode('trace');topicCard(id.slice(6));return}
+  const p=byName[id];
+  if(p&&p.kind==='lib'){libCard(p);return}
+  if(externals[id]){setMode('impact');runImpact(id);return}
+  if(p){select=id;hotSelect(id);if(MODE==='trace'){svcCard(p)}else{setMode('map',true);svcCard(p)}}
+}
+function hotSelect(id){
+  const nc={};nc[id]='sel';
+  const ek={};
+  EDGES.forEach(e=>{if(e.f===id||e.t===id){ek[e.key]=1;nc[e.f]=nc[e.f]||'hot';nc[e.t]=nc[e.t]||'hot'}});
+  nc[id]='sel';
+  if(NODES[id])setHot(nc,ek,true);
+}
+
+/* ---------- modes & tabs ---------- */
+let MODE='map',select=null;
+function setMode(m,quiet){
+  MODE=m;
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.getAttribute('data-m')===m));
+  document.getElementById('stage').style.display=m==='dia'?'none':'';
+  document.getElementById('dia').style.display=m==='dia'?'block':'none';
+  const d=document.getElementById('drawer');
+  if(quiet)return;
+  if(m==='map'){clearHot();overviewCard()}
+  if(m==='trace'){clearHot();
+    let h='<h3>Trace a flow</h3><div class="sub">end to end: REST hops + Kafka fan-out, with files</div><h4>Entry points</h4>';
+    services.forEach(s=>(s.endpoints||[]).forEach(e=>{
+      h+='<div class="row" data-tr="'+esq(s.name)+'|'+esq(e.http)+'|'+esq(e.path)+'">'+
+      '<span class="m">'+e.http+'</span><span>'+escapeH(e.path)+'</span><span class="dim">'+escapeH(s.name)+'</span></div>'}));
+    h+='<h4>Topics</h4>';
+    Object.keys(topics).sort().forEach(t=>{h+='<div class="row" data-tp="'+esq(t)+'"><span class="m">⚡</span><span>'+escapeH(t)+'</span>'+
+      '<span class="dim">'+topics[t].producers.length+'→'+topics[t].consumers.length+'</span></div>'});
+    d.innerHTML=h;
+    d.querySelectorAll('[data-tr]').forEach(r=>r.onclick=()=>{const[s,mm,pt]=r.getAttribute('data-tr').split('|');traceEndpointByKey(s,mm,pt)});
+    d.querySelectorAll('[data-tp]').forEach(r=>r.onclick=()=>{const t=r.getAttribute('data-tp');showTrace(traceTopic(t),'⚡ '+t)});}
+  if(m==='impact'){clearHot();
+    d.innerHTML='<h3>Impact</h3><div class="sub">click any node on the map — service, topic, database, or a library chip below — to see everything that could break</div>'+
+    '<h4>Libraries</h4><div class="chips">'+libs.map(l=>'<span class="chip" style="cursor:pointer" onclick="runImpact(\''+esq(l.name)+'\')">'+escapeH(l.name)+'</span>').join('')+'</div>';}
+  if(m==='plan'){clearHot();
+    d.innerHTML='<h3>Where does this feature go?</h3><div class="sub">describe it in domain words — entities, actions, channels</div>'+
+    '<textarea id="planq" placeholder="e.g. customer transaction limit alerts email"></textarea>'+
+    '<button class="act" onclick="runPlan(document.getElementById(\'planq\').value)">locate</button>'+
+    '<div id="planout" style="margin-top:12px"></div>';
+    setTimeout(()=>{const q=document.getElementById('planq');q.focus();
+      q.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&!ev.shiftKey){ev.preventDefault();runPlan(q.value)}})},50);}
+  if(m==='dia')buildDia();
+}
+function traceEndpointByKey(svc,http,path){
+  const p=byName[svc];if(!p)return;
+  const ep=(p.endpoints||[]).find(e=>e.http===http&&e.path===path);
+  if(ep)showTrace(stitch(svc,ep),http+' '+path+' · '+svc);
+}
+
+/* ---------- search ---------- */
+const searchIx=[];
+services.forEach(s=>{searchIx.push({k:'service',t:s.name,go:()=>nodeClick(s.name)});
+  (s.endpoints||[]).forEach(e=>searchIx.push({k:'endpoint',t:e.http+' '+e.path+' · '+s.name,go:()=>{setMode('trace');traceEndpointByKey(s.name,e.http,e.path)}}));
+  (s.entities||[]).forEach(en=>searchIx.push({k:'entity',t:en.class+' ⌁ '+en.table+' · '+s.name,go:()=>nodeClick(s.name)}));
+  (s.classes||[]).forEach(c=>{if(c.role!=='model')searchIx.push({k:c.role,t:c.name+' · '+s.name,go:()=>nodeClick(s.name)})});});
+libs.forEach(l=>searchIx.push({k:'lib',t:l.name,go:()=>nodeClick(l.name)}));
+Object.keys(topics).forEach(t=>searchIx.push({k:'topic',t:t,go:()=>{setMode('trace');showTrace(traceTopic(t),'⚡ '+t)}}));
+const sIn=document.getElementById('search'),sRes=document.getElementById('sres');
+sIn.addEventListener('input',()=>{
+  const q=sIn.value.toLowerCase().trim();
+  if(!q){sRes.style.display='none';return}
+  const hits=searchIx.filter(x=>x.t.toLowerCase().includes(q)).slice(0,20);
+  sRes.innerHTML=hits.map((h,i)=>'<div data-i="'+i+'"><span class="k">'+h.k+'</span><span>'+escapeH(h.t)+'</span></div>').join('')||'<div><span class="k">–</span>no match</div>';
+  sRes.style.display='block';
+  sRes.querySelectorAll('[data-i]').forEach(r=>r.onclick=()=>{hits[+r.getAttribute('data-i')].go();sRes.style.display='none';sIn.value=''});});
+document.addEventListener('click',ev=>{if(!document.getElementById('sbox').contains(ev.target))sRes.style.display='none'});
+document.addEventListener('keydown',ev=>{
+  if(ev.key==='/'&&document.activeElement.tagName!=='INPUT'&&document.activeElement.tagName!=='TEXTAREA'){ev.preventDefault();sIn.focus()}
+  if(ev.key==='Escape'){select=null;clearHot();if(MODE==='map')overviewCard();sRes.style.display='none'}});
+
+/* ---------- diagrams tab (mermaid, CDN best-effort) ---------- */
+let mermaidOK=false;
+function buildDia(){
+  const d=document.getElementById('dia');
+  if(!DIA.length){d.innerHTML='<div class="note">No prerendered diagrams embedded. The .md files in _atlas/ carry them all.</div>';return}
+  let h='<select id="diasel">'+DIA.map((x,i)=>'<option value="'+i+'">'+escapeH(x.g+' — '+x.t)+'</option>').join('')+'</select><div id="diaview"></div>';
+  d.innerHTML=h;
+  const sel=d.querySelector('#diasel');
+  sel.onchange=()=>showDia(+sel.value);
+  showDia(0);
+}
+async function showDia(i){
+  const v=document.getElementById('diaview');const x=DIA[i];
+  if(mermaidOK){try{const r=await mermaid.render('dm'+i+'_'+Date.now(),x.c);v.innerHTML=r.svg;return}catch(e){}}
+  v.innerHTML='<pre class="fallback"></pre>';v.firstChild.textContent=x.c;
+}
+const ms=document.createElement('script');
+ms.src='https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js';
+ms.onload=()=>{mermaid.initialize({startOnLoad:false,theme:'dark',maxTextSize:200000});mermaidOK=true};
+document.head.appendChild(ms);
+
+/* ---------- boot ---------- */
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>setMode(b.getAttribute('data-m')));
+document.getElementById('meta').textContent=(G.root||'').split('/').slice(-1)[0]||'';
+document.getElementById('hud').innerHTML='<b>'+services.length+'</b> services · <b>'+libs.length+'</b> libs · <b>'+
+Object.keys(topics).length+'</b> topics — drag to pan, wheel to zoom';
+const dims=computeLayout();
+drawMap();
+{const r=svg.getBoundingClientRect();
+const fit=Math.min(1,(r.width-48)/dims.w,(r.height-48)/dims.h);
+const s=Math.max(fit,0.35);
+vt={s:s,x:Math.max(24,(r.width-dims.w*s)/2),y:Math.max(16,(r.height-dims.h*s)/2)};applyView();}
+overviewCard();
+</script></body></html>
+"""
+    html = html.replace("@@GRAPH@@", gdata).replace("@@DIAGRAMS@@", data)
     write(out / "index.html", html)
+
+
+# ---------------------------------------------------------------- plan
+
+PLAN_STOPWORDS = {"a", "an", "the", "for", "to", "of", "in", "on", "new", "add",
+                  "feature", "support", "with", "and", "or", "api", "service"}
+
+PLAN_LAYERS = (("api_pkg", "controller"), ("svc_pkg", "service"),
+               ("repo_pkg", "repository"), ("dom_pkg", "entity"))
+
+
+def score_services(projects, query):
+    tokens = [t for t in re.findall(r'[a-z0-9]+', query.lower())
+              if t not in PLAN_STOPWORDS]
+    scored = []
+    for p in projects:
+        if p.kind != "service":
+            continue
+        score, evidence = 0, []
+        for t in tokens:
+            matched = [en["class"] for en in p.entities
+                       if t in en["class"].lower() or t in en["table"].lower()]
+            if matched:
+                score += 30
+                evidence.append(f"entity:{matched[0]}")
+            gained = 0
+            for e in p.endpoints:
+                if gained >= 40:
+                    break
+                if t in e["path"].lower() or t in e["handler"].lower():
+                    gained += 20
+                    evidence.append(f'endpoint:{e["http"]} {e["path"]}')
+            score += gained
+            if any(t in x["topic"].lower() for x in p.produces + p.consumes):
+                score += 20
+                evidence.append(f"topic:{t}")
+            if t in p.name.lower():
+                score += 25
+            gained = 0
+            for c in p.classes:
+                if gained >= 16:
+                    break
+                if t in c["name"].lower():
+                    gained += 8
+                    evidence.append(f'class:{c["name"]}')
+            score += gained
+            if any(t == seg for c in p.classes
+                   for seg in c["package"].lower().split(".")):
+                score += 10
+        scored.append((score, p, evidence))
+    scored.sort(key=lambda s: (-s[0], s[1].name))
+    return tokens, scored
+
+
+def file_plan(p, root, tokens):
+    base = "".join(t.capitalize() for t in tokens[:2]) or "NewFeature"
+    ppath = str(p.path.relative_to(root) if p.path != root else ".")
+    plan = {"service": p.name, "api_pkg": None, "svc_pkg": None,
+            "repo_pkg": None, "dom_pkg": None, "files": []}
+    for key, role in PLAN_LAYERS:
+        members = [c for c in p.classes if c["role"] == role]
+        if not members:
+            continue
+        pkg = Counter(c["package"] for c in members).most_common(1)[0][0]
+        suffixes = []
+        for c in members:
+            humps = re.findall(r'[A-Z][a-z0-9]*', c["name"])
+            suffixes.append(humps[-1] if len(humps) > 1 else "")
+        suffix = Counter(suffixes).most_common(1)[0][0]
+        plan[key] = pkg
+        parts = [ppath, "src/main/java"]
+        if pkg:
+            parts.append(pkg.replace(".", "/"))
+        parts.append(f"{base}{suffix}.java")
+        plan["files"].append({"layer": role, "package": pkg, "suffix": suffix,
+                              "path": "/".join(parts)})
+    return plan
+
+
+def plan_feature(projects, root, query, as_json):
+    tokens, scored = score_services(projects, query)
+    top = scored[:3]
+    result = {"query": query, "tokens": tokens,
+              "ranking": [{"service": p.name, "score": s, "evidence": ev}
+                          for s, p, ev in top],
+              "plan": file_plan(top[0][1], root, tokens) if top else None}
+    if as_json:
+        print(json.dumps(result, indent=1))
+        return
+    print(f'SCHEMATIC plan · "{query}"')
+    print(f'  tokens : {", ".join(tokens) or "(none)"}')
+    if not top:
+        print("  no services found")
+        return
+    for i, (s, p, ev) in enumerate(top, 1):
+        print(f'  {i}. {p.name} · score {s}')
+        for e in ev:
+            print(f'       {e}')
+    plan = result["plan"]
+    print(f'\nFile plan · {plan["service"]}')
+    for key, _ in PLAN_LAYERS:
+        print(f'  {key} : {plan[key] or "—"}')
+    for f in plan["files"]:
+        print(f'  + {f["path"]}')
 
 
 # ---------------------------------------------------------------- main
@@ -1251,6 +1923,10 @@ def main():
     ap.add_argument("--out", default=None, help="output dir (default <root>/_atlas)")
     ap.add_argument("--exclude", action="append", default=[],
                     help="extra directory names to skip (repeatable)")
+    ap.add_argument("--plan", default=None, metavar="TEXT",
+                    help="score services against a feature description and print a plan instead of the atlas")
+    ap.add_argument("--json", action="store_true",
+                    help="with --plan, print the plan as JSON")
     args = ap.parse_args()
 
     root = Path(args.root).resolve()
@@ -1261,6 +1937,9 @@ def main():
     projects, files_parsed = analyze(root, set(args.exclude))
     if not projects:
         sys.exit("no projects found (looked for pom.xml / build.gradle / package.json)")
+    if args.plan:
+        plan_feature(projects, root, args.plan, args.json)
+        return
     edges, externals = build_edges(projects)
     emit(root, out, projects, edges, externals, files_parsed)
 
