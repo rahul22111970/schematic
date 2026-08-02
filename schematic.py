@@ -655,35 +655,94 @@ def mermaid_context(projects, edges, externals):
 
 
 def mermaid_containers(projects, edges):
+    """L1 runtime view: services and frontends with REST/event links only.
+    Build-time 'uses' edges live in mermaid_build — mixing them in is what
+    turns big workspaces into spaghetti."""
     lines = ["flowchart LR"]
     services = [p for p in projects if p.kind == "service"]
-    libs = [p for p in projects if p.kind == "lib"]
     nodes = [p for p in projects if p.kind == "node"]
     lines.append("  subgraph services [Services]")
     for p in services:
         port = f'<br/>:{p.port}' if p.port else ""
         lines.append(f'    {mid(p.name)}["{esc(p.name)}{port}"]')
     lines.append("  end")
-    if libs:
-        lines.append("  subgraph libs [Shared libraries]")
-        for p in libs:
-            lines.append(f'    {mid(p.name)}[/"{esc(p.name)}"/]')
-        lines.append("  end")
     if nodes:
         lines.append("  subgraph web [Node / frontend]")
         for p in nodes:
             lines.append(f'    {mid(p.name)}(["{esc(p.name)}"])')
         lines.append("  end")
     known = {p.name for p in projects}
+    drawn = False
     for e in edges:
         if e["from"] not in known or e["to"] not in known:
             continue
         if e["kind"] == "event":
             lines.append(f'  {mid(e["from"])} -.->|"{esc(e["label"])}"| {mid(e["to"])}')
+            drawn = True
         elif e["kind"] == "rest":
             lines.append(f'  {mid(e["from"])} -->|"{esc(e["label"])}"| {mid(e["to"])}')
-        else:
-            lines.append(f'  {mid(e["from"])} ---|uses| {mid(e["to"])}')
+            drawn = True
+    if not drawn:
+        lines.append('  hint["no REST or event links detected between projects"]')
+    return "\n".join(lines)
+
+
+UBIQ_THRESHOLD = 4
+
+
+def mermaid_build(projects, edges):
+    """Build-dependency view. Libraries used by >= UBIQ_THRESHOLD projects are
+    dropped from the diagram (their edges are pure clutter) and returned as a
+    (lib, dependent-count) list to print as text instead."""
+    uses = [e for e in edges if e["kind"] in ("jar", "pkg")]
+    if not uses:
+        return "", []
+    dependents = defaultdict(set)
+    for e in uses:
+        dependents[e["to"]].add(e["from"])
+    ubiquitous = sorted(t for t, d in dependents.items() if len(d) >= UBIQ_THRESHOLD)
+    shown = [e for e in uses if e["to"] not in ubiquitous]
+    kinds = {p.name: p.kind for p in projects}
+    lines = ["flowchart LR"]
+    names = sorted({n for e in shown for n in (e["from"], e["to"])})
+    for n in names:
+        shape = '[/"{}"/]' if kinds.get(n) == "lib" else '["{}"]'
+        lines.append(f'  {mid(n)}{shape.format(esc(n))}')
+    for e in shown:
+        lines.append(f'  {mid(e["from"])} --> {mid(e["to"])}')
+    if not shown:
+        lines.append('  hint["every library link is ubiquitous - see the list below"]')
+    return "\n".join(lines), [(t, len(dependents[t])) for t in ubiquitous]
+
+
+def mermaid_neighborhood(proj, projects, edges, externals, cap=25):
+    """One service, one hop. Always readable no matter how big the workspace."""
+    kinds = {p.name: p.kind for p in projects}
+    ext_names = {x["id"]: x["name"] for x in externals}
+    mine = [e for e in edges if e["from"] == proj.name or e["to"] == proj.name]
+    if not mine:
+        return ""
+    truncated = len(mine) - cap
+    mine = mine[:cap]
+    lines = ["flowchart LR", f'  {mid(proj.name)}["{esc(proj.name)}"]:::focus']
+    seen = {proj.name}
+    for e in mine:
+        for n in (e["from"], e["to"]):
+            if n in seen:
+                continue
+            seen.add(n)
+            if n in ext_names:
+                lines.append(f'  {mid(n)}(["{esc(ext_names[n])}"])')
+            elif kinds.get(n) == "lib":
+                lines.append(f'  {mid(n)}[/"{esc(n)}"/]')
+            else:
+                lines.append(f'  {mid(n)}["{esc(n)}"]')
+    for e in mine:
+        arrow = "-.->" if e["kind"] == "event" else "-->"
+        lines.append(f'  {mid(e["from"])} {arrow}|"{esc(e["label"])}"| {mid(e["to"])}')
+    if truncated > 0:
+        lines.append(f'  more["...{truncated} more links - see Explorer"]')
+    lines.append("  classDef focus stroke-width:3px,font-weight:bold")
     return "\n".join(lines)
 
 
@@ -799,19 +858,32 @@ def emit(root, out, projects, edges, externals, files_parsed):
 
     ctx = mermaid_context(projects, edges, externals)
     cont = mermaid_containers(projects, edges)
+    build, ubiq = mermaid_build(projects, edges)
     diagrams.append(("System", "L0 · System context", ctx))
-    diagrams.append(("System", "L1 · Containers", cont))
+    diagrams.append(("System", "L1 · Runtime links", cont))
+    if build:
+        diagrams.append(("System", "L1 · Build dependencies", build))
 
     md = [f"# Architecture Atlas", "",
           f"Generated {now} by SCHEMATIC from `{root}`. "
           f"{len(projects)} projects, {files_parsed} Java files parsed.",
           "", "Levels: **L0** system context → **L1** containers → "
           "**L2** components (per service page) → **L3** classes (per service page). "
+          "Interactive map: open [index.html](index.html) (Explorer). "
           "Machine-readable twin: [graph.json](graph.json). "
           "Agents: read [AGENT_GUIDE.md](AGENT_GUIDE.md) first.", "",
           "## L0 · System context", "", "```mermaid", ctx, "```", "",
-          "## L1 · Containers", "", "```mermaid", cont, "```", "",
-          "## Projects", "",
+          "## L1 · Runtime links", "",
+          "REST and event traffic only. Build-time library use is below.", "",
+          "```mermaid", cont, "```", ""]
+    if build:
+        md += ["## L1 · Build dependencies", "", "```mermaid", build, "```", ""]
+    if ubiq:
+        md += ["Ubiquitous libraries (edges hidden for readability):", ""]
+        for lib, count in ubiq:
+            md.append(f"- **{lib}** · used by {count} projects")
+        md.append("")
+    md += ["## Projects", "",
           "| Project | Kind | Port | Endpoints | Consumes | Produces | Detail |",
           "|---|---|---|---|---|---|---|"]
     for p in projects:
@@ -868,6 +940,11 @@ def emit(root, out, projects, edges, externals, files_parsed):
             for j in p.scheduled:
                 s.append(f"- {j['handler']} (`{j['spec']}`)")
             s.append("")
+
+        nb = mermaid_neighborhood(p, projects, edges, externals)
+        if nb:
+            s += ["## Neighborhood", "", "```mermaid", nb, "```", ""]
+            diagrams.append((p.name, f"{p.name} · neighborhood", nb))
 
         comp = mermaid_components(p)
         if comp:
@@ -963,7 +1040,13 @@ changes: `python3 schematic.py {root} --out {out}`.
 """
     write(out / "AGENT_GUIDE.md", guide)
 
-    emit_html(out, diagrams, now, root)
+    graph_min = {
+        "nodes": [{"id": p.name, "kind": p.kind} for p in projects] +
+                 [{"id": x["id"], "kind": x["kind"], "label": x["name"]} for x in externals],
+        "edges": [{"f": e["from"], "t": e["to"], "k": e["kind"], "l": e["label"]}
+                  for e in edges],
+    }
+    emit_html(out, diagrams, now, root, graph_min)
 
 
 def rel_link(out, root, rel_file, line):
@@ -974,8 +1057,9 @@ def rel_link(out, root, rel_file, line):
     return f"{up}/{rel_file}#L{line}"
 
 
-def emit_html(out, diagrams, now, root):
+def emit_html(out, diagrams, now, root, graph_min):
     data = json.dumps([{"g": g, "t": t, "c": c} for g, t, c in diagrams])
+    gdata = json.dumps(graph_min)
     html = """<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>Architecture Atlas</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -995,34 +1079,167 @@ main h2{font-size:15px;margin-bottom:14px;color:var(--acc)}
 .card svg{max-width:none}
 pre.fallback{white-space:pre-wrap;font-size:12px;color:var(--dim)}
 .warn{margin-top:10px;font-size:12px;color:var(--dim)}
-input{width:100%;padding:6px 8px;background:var(--panel);border:1px solid var(--line);border-radius:4px;color:var(--ink);font:inherit;margin-bottom:8px}
+input#q{width:100%;padding:6px 8px;background:var(--panel);border:1px solid var(--line);border-radius:4px;color:var(--ink);font:inherit;margin-bottom:8px}
+.ctl{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:10px;font-size:12px;color:var(--dim)}
+.ctl label{display:flex;align-items:center;gap:5px;cursor:pointer}
+.ctl button{background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:4px;padding:3px 10px;font:inherit;cursor:pointer}
+.chip{width:10px;height:10px;border-radius:2px;display:inline-block}
+#xp{width:100%;height:620px;background:var(--bg);border:1px solid var(--line);border-radius:8px;touch-action:none;display:block}
+.nlab{font-size:10px;fill:#97a1ac;pointer-events:none}
+.nlab.svc{font-size:11px;fill:#d7dde4;font-weight:bold}
 </style></head><body>
 <nav><h1>SCHEMATIC</h1><div class="meta">__META__</div>
 <input id="q" placeholder="filter…"><div id="list"></div></nav>
 <main><h2 id="title"></h2><div class="card" id="view"></div>
 <div class="warn" id="warn"></div></main>
 <script>
-const D=__DATA__;let mermaidOK=false;
+const D=__DATA__,G=__GRAPH__;
+const ITEMS=[{g:'System',t:'Explorer · interactive map',x:1}].concat(D);
+let mermaidOK=false;
 const list=document.getElementById('list'),view=document.getElementById('view'),
 title=document.getElementById('title'),warn=document.getElementById('warn');
 function render(){const q=(document.getElementById('q').value||'').toLowerCase();
-list.innerHTML='';let g0='';D.forEach((d,i)=>{if(q&&!(d.t.toLowerCase().includes(q)||d.g.toLowerCase().includes(q)))return;
+list.innerHTML='';let g0='';ITEMS.forEach(function(d,i){
+if(q&&!(d.t.toLowerCase().includes(q)||d.g.toLowerCase().includes(q)))return;
 if(d.g!==g0){g0=d.g;const h=document.createElement('div');h.className='group';h.textContent=d.g;list.appendChild(h);}
 const a=document.createElement('a');a.textContent=d.t;a.href='#';a.dataset.i=i;
-a.onclick=e=>{e.preventDefault();show(i)};list.appendChild(a);});}
-async function show(i){const d=D[i];title.textContent=d.t;
-[...list.children].forEach(a=>a.classList&&a.classList.toggle('on',a.dataset&&a.dataset.i==i));
-if(mermaidOK){try{const{svg}=await mermaid.render('m'+i+'_'+Date.now(),d.c);view.innerHTML=svg;warn.textContent='';return}
+a.onclick=function(e){e.preventDefault();show(i)};list.appendChild(a);});}
+async function show(i){const d=ITEMS[i];title.textContent=d.t;warn.textContent='';
+[...list.children].forEach(function(a){if(a.classList)a.classList.toggle('on',a.dataset&&a.dataset.i==i)});
+if(d.x){explorer();return;}
+if(mermaidOK){try{const r=await mermaid.render('m'+i+'_'+Date.now(),d.c);view.innerHTML=r.svg;return}
 catch(e){warn.textContent='Mermaid could not render this diagram: '+e.message;}}
 view.innerHTML='<pre class="fallback"></pre>';view.firstChild.textContent=d.c;
-if(!mermaidOK)warn.textContent='Offline mode: mermaid.js CDN unreachable, showing diagram source. The .md files render these natively in VS Code / GitHub.';}
+if(!mermaidOK)warn.textContent='Offline: mermaid.js CDN unreachable, showing diagram source. The Explorer and the .md files still work.';}
+
+/* ------- Explorer: dependency-free force-layout graph ------- */
+const EK={rest:'#e8a13c',event:'#6aa9ff',db:'#57c99b',uses:'#4d5867'};
+const NC={service:'#e8a13c',lib:'#8892a0',node:'#b48ce8',db:'#57c99b',broker:'#6aa9ff',api:'#d06a6a'};
+const SVGNS='http://www.w3.org/2000/svg';
+let on={rest:true,event:true,db:true,uses:false},hideIso=true,focus=null;
+let pos={},vel={},alpha=0,scale=1,tx=0,ty=0,active={ns:[],es:[]};
+let svgEl=null,gEl=null,dragId=null,panPt=null,downPt=null,moved=false,CX=600,CY=310;
+function ek(k){return(k==='jar'||k==='pkg')?'uses':k}
+function activeGraph(){
+let es=G.edges.filter(function(e){return on[ek(e.k)]});
+let ns;
+if(focus){const keep=new Set([focus]);
+es.forEach(function(e){if(e.f===focus)keep.add(e.t);if(e.t===focus)keep.add(e.f)});
+es=es.filter(function(e){return keep.has(e.f)&&keep.has(e.t)});
+ns=G.nodes.filter(function(n){return keep.has(n.id)});
+}else{ns=G.nodes;
+if(hideIso){const t=new Set();es.forEach(function(e){t.add(e.f);t.add(e.t)});
+const kept=ns.filter(function(n){return t.has(n.id)});if(kept.length)ns=kept;}}
+const ids=new Set(ns.map(function(n){return n.id}));
+return{ns:ns,es:es.filter(function(e){return ids.has(e.f)&&ids.has(e.t)})};}
+function explorer(){
+view.innerHTML='';
+const bar=document.createElement('div');bar.className='ctl';
+let h='';
+['rest','event','db','uses'].forEach(function(k){
+h+='<label><input type="checkbox" data-k="'+k+'"'+(on[k]?' checked':'')+'>'+
+'<span class="chip" style="background:'+EK[k]+'"></span>'+k+'</label>';});
+h+='<label><input type="checkbox" data-k="iso"'+(hideIso?' checked':'')+'>hide isolated</label>';
+h+='<button id="rst">reset</button><span id="ginfo"></span>';
+bar.innerHTML=h;view.appendChild(bar);
+bar.querySelectorAll('input').forEach(function(cb){cb.onchange=function(){
+if(cb.dataset.k==='iso')hideIso=cb.checked;else on[cb.dataset.k]=cb.checked;rebuild();}});
+bar.querySelector('#rst').onclick=function(){focus=null;scale=1;tx=0;ty=0;rebuild();};
+svgEl=document.createElementNS(SVGNS,'svg');svgEl.setAttribute('id','xp');
+view.appendChild(svgEl);
+gEl=document.createElementNS(SVGNS,'g');svgEl.appendChild(gEl);
+svgEl.addEventListener('pointerdown',bgDown);
+svgEl.addEventListener('pointermove',ptMove);
+svgEl.addEventListener('pointerup',ptUp);
+svgEl.addEventListener('wheel',doZoom,{passive:false});
+CX=(svgEl.clientWidth||1200)/2;CY=310;
+rebuild();}
+function rebuild(){
+active=activeGraph();
+active.ns.forEach(function(n){if(!pos[n.id]){
+pos[n.id]={x:CX+(Math.random()-0.5)*500,y:CY+(Math.random()-0.5)*380};vel[n.id]={x:0,y:0};}});
+gEl.innerHTML='';
+const info=document.getElementById('ginfo');
+if(info)info.textContent=active.ns.length+' nodes · '+active.es.length+' links'+
+(focus?' · focus: '+focus+' (click background to clear)':' · click a node to focus');
+active.es.forEach(function(e){
+const l=document.createElementNS(SVGNS,'line');
+l.setAttribute('stroke',EK[ek(e.k)]);
+l.setAttribute('stroke-opacity',ek(e.k)==='uses'?0.35:0.75);
+l.setAttribute('stroke-width',1.4);
+if(ek(e.k)==='event')l.setAttribute('stroke-dasharray','6 4');
+const t=document.createElementNS(SVGNS,'title');
+t.textContent=e.f+' -> '+e.t+' ('+e.l+')';l.appendChild(t);
+e._el=l;gEl.appendChild(l);});
+active.ns.forEach(function(n){
+const g=document.createElementNS(SVGNS,'g');g.style.cursor='pointer';
+const c=document.createElementNS(SVGNS,'circle');
+c.setAttribute('r',n.kind==='service'?11:n.kind==='lib'?7:8);
+c.setAttribute('fill',NC[n.kind]||'#8892a0');
+c.setAttribute('stroke',n.id===focus?'#ffffff':'#0b0e11');
+c.setAttribute('stroke-width',n.id===focus?2.5:1.5);
+const t=document.createElementNS(SVGNS,'text');
+t.setAttribute('class','nlab'+(n.kind==='service'?' svc':''));
+t.setAttribute('dy',-14);t.setAttribute('text-anchor','middle');
+t.textContent=n.label||n.id;
+g.appendChild(c);g.appendChild(t);
+g.addEventListener('pointerdown',function(ev){dragId=n.id;moved=false;
+downPt=[ev.clientX,ev.clientY];ev.stopPropagation();svgEl.setPointerCapture(ev.pointerId);});
+n._el=g;gEl.appendChild(g);});
+alpha=1;loop();}
+let looping=false;
+function loop(){if(looping)return;looping=true;step();}
+function step(){
+if(!svgEl||!svgEl.isConnected){looping=false;return;}
+if(alpha>0.02){tick();tick();alpha*=0.96;draw();}
+requestAnimationFrame(step);}
+function tick(){
+const N=active.ns,k=alpha;
+for(let i=0;i<N.length;i++){const pa=pos[N[i].id],va=vel[N[i].id];
+for(let j=i+1;j<N.length;j++){const pb=pos[N[j].id],vb=vel[N[j].id];
+let dx=pa.x-pb.x,dy=pa.y-pb.y;const d2=dx*dx+dy*dy+1,d=Math.sqrt(d2);
+const m=Math.min(10,19600/d2)*k,fx=dx/d*m,fy=dy/d*m;
+va.x+=fx;va.y+=fy;vb.x-=fx;vb.y-=fy;}}
+active.es.forEach(function(e){const pa=pos[e.f],pb=pos[e.t],va=vel[e.f],vb=vel[e.t];
+let dx=pb.x-pa.x,dy=pb.y-pa.y;const d=Math.sqrt(dx*dx+dy*dy)+0.01,f=(d-140)*0.02*k;
+dx=dx/d*f;dy=dy/d*f;va.x+=dx;va.y+=dy;vb.x-=dx;vb.y-=dy;});
+N.forEach(function(n){const p=pos[n.id],v=vel[n.id];
+v.x+=(CX-p.x)*0.025*k;v.y+=(CY-p.y)*0.025*k;v.x*=0.8;v.y*=0.8;
+const sp=Math.sqrt(v.x*v.x+v.y*v.y);
+if(sp>40){v.x*=40/sp;v.y*=40/sp;}
+if(n.id!==dragId){p.x+=v.x;p.y+=v.y;}});}
+function draw(){
+active.es.forEach(function(e){const a=pos[e.f],b=pos[e.t];
+e._el.setAttribute('x1',a.x);e._el.setAttribute('y1',a.y);
+e._el.setAttribute('x2',b.x);e._el.setAttribute('y2',b.y);});
+active.ns.forEach(function(n){const p=pos[n.id];
+n._el.setAttribute('transform','translate('+p.x+' '+p.y+')');});
+gEl.setAttribute('transform','translate('+tx+' '+ty+') scale('+scale+')');}
+function bgDown(ev){panPt=[ev.clientX,ev.clientY];moved=false;downPt=[ev.clientX,ev.clientY];}
+function ptMove(ev){
+if(downPt){const dx=ev.clientX-downPt[0],dy=ev.clientY-downPt[1];
+if(dx*dx+dy*dy>16)moved=true;}
+if(dragId){const p=pos[dragId];p.x+=ev.movementX/scale;p.y+=ev.movementY/scale;
+alpha=Math.max(alpha,0.25);draw();}
+else if(panPt){tx+=ev.movementX;ty+=ev.movementY;draw();}}
+function ptUp(){
+if(dragId&&!moved){focus=(focus===dragId)?null:dragId;dragId=null;panPt=null;downPt=null;rebuild();return;}
+if(panPt&&!moved&&!dragId&&focus){focus=null;panPt=null;downPt=null;rebuild();return;}
+dragId=null;panPt=null;downPt=null;}
+function doZoom(ev){ev.preventDefault();
+const s0=scale;scale=Math.min(4,Math.max(0.2,scale*(ev.deltaY<0?1.12:0.89)));
+const r=svgEl.getBoundingClientRect(),cx=ev.clientX-r.left,cy=ev.clientY-r.top;
+tx=cx-(cx-tx)*scale/s0;ty=cy-(cy-ty)*scale/s0;draw();}
+
 const s=document.createElement('script');
 s.src='https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js';
-s.onload=()=>{mermaid.initialize({startOnLoad:false,theme:'dark'});mermaidOK=true;if(D.length)show(0)};
-s.onerror=()=>{if(D.length)show(0)};document.head.appendChild(s);
-document.getElementById('q').oninput=render;render();
+s.onload=function(){mermaid.initialize({startOnLoad:false,theme:'dark',maxTextSize:200000});mermaidOK=true};
+s.onerror=function(){};
+document.head.appendChild(s);
+document.getElementById('q').oninput=render;render();show(0);
 </script></body></html>"""
-    html = html.replace("__DATA__", data).replace("__META__", f"{now}<br>{root}")
+    html = html.replace("__DATA__", data).replace("__GRAPH__", gdata)
+    html = html.replace("__META__", f"{now}<br>{root}")
     write(out / "index.html", html)
 
 
